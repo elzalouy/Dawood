@@ -27,7 +27,7 @@ import {
 import { api, getToken, setToken } from './api';
 import ClientPortal from './client/ClientPortal';
 import { LanguageSwitcher } from './LanguageSwitcher';
-import { useI18n } from './i18n';
+import { tError, useI18n } from './i18n';
 import {
   ChangeOrdersPage,
   ContractsPage,
@@ -156,7 +156,7 @@ function LoginPage({ onLogin }: { onLogin: (user: AuthUserDto) => void }) {
       onLogin(result.user);
       navigate('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.loginFailed'));
+      setError(tError(err, 'common.loginFailed'));
     }
   }
 
@@ -237,17 +237,17 @@ function Shell({ user, onLogout }: { user: AuthUserDto; onLogout: () => void }) 
           <div className="font-semibold">{t('app.name')}</div>
           <div className="text-xs text-[#c4b49a]">{tRole(user.role)}</div>
         </div>
-        <button type="button" className="rounded-xl p-2 hover:bg-[#3f3a36]" onClick={() => setOpen(true)} aria-label={tNav('dashboard')}>
+        <button type="button" className="rounded-xl p-2 hover:bg-[#3f3a36]" onClick={() => setOpen(true)} aria-label={t('common.openMenu')}>
           <Menu className="h-5 w-5" />
         </button>
       </header>
 
       {open ? (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <button type="button" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} aria-label={t('buttons.signOut')} />
+          <button type="button" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} aria-label={t('common.closeMenu')} />
           <aside className="absolute inset-y-0 start-0 flex w-72 flex-col gap-4 bg-[#24211e] p-5">
             <div className="flex justify-end">
-              <button type="button" className="rounded-xl p-2 text-[#f6f1e8] hover:bg-[#3f3a36]" onClick={() => setOpen(false)}>
+              <button type="button" className="rounded-xl p-2 text-[#f6f1e8] hover:bg-[#3f3a36]" onClick={() => setOpen(false)} aria-label={t('common.close')}>
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -374,7 +374,7 @@ function DashboardPage({ user, allowed }: { user: AuthUserDto; allowed: string[]
   useEffect(() => {
     api<Dashboard>('/reports/dashboard')
       .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : t('common.failedToLoad')));
+      .catch((err) => setError(tError(err, 'common.failedToLoad')));
   }, [t]);
 
   return (

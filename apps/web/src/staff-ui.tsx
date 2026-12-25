@@ -273,7 +273,8 @@ export function formatDate(value: unknown) {
   if (!value || typeof value !== 'string') return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('en-GB', { timeZone: 'Africa/Cairo' });
+  const locale = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-GB';
+  return date.toLocaleString(locale, { timeZone: 'Africa/Cairo' });
 }
 
 export function shortId(value: unknown) {

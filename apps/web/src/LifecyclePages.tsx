@@ -28,7 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, apiDownload, apiUpload } from './api';
-import { useI18n } from './i18n';
+import { tError, tStatus, useI18n } from './i18n';
 import {
   ActionRow,
   Card,
@@ -71,7 +71,7 @@ function useRows(path: string) {
   const reload = () =>
     api<any[]>(path)
       .then(setRows)
-      .catch((err) => setError(err instanceof Error ? err.message : t('common.failedToLoad')));
+      .catch((err) => setError(tError(err, 'common.failedToLoad')));
   useEffect(() => {
     void reload();
   }, [path]);
@@ -92,7 +92,7 @@ export function LeadsPage({ user }: { user: User }) {
       setPhone('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   async function convert(id: string) {
@@ -100,7 +100,7 @@ export function LeadsPage({ user }: { user: User }) {
       await api(`/leads/${id}/convert`, { method: 'POST' });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   async function qualify(id: string) {
@@ -109,7 +109,7 @@ export function LeadsPage({ user }: { user: User }) {
       await api(`/leads/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'QUALIFIED' }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   if (!can(user, 'MANAGEMENT')) return <p>{t('common.managementOnly')}</p>;
@@ -135,7 +135,7 @@ export function LeadsPage({ user }: { user: User }) {
           { header: t('common.siteAddress'), render: (lead) => lead.siteAddress ?? '—' },
           { header: t('pages.leads'), render: (lead) => <StatusBadge status={lead.status} /> },
           {
-            header: t('buttons.save'),
+            header: t('common.actions'),
             render: (lead) => (
               <ActionRow>
                 {lead.status === 'NEW' ? (
@@ -169,7 +169,7 @@ export function PropertiesPage({ user }: { user: User }) {
       await api('/properties', { method: 'POST', body: JSON.stringify({ customerId, name, address }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   return (
@@ -198,7 +198,7 @@ export function PropertiesPage({ user }: { user: User }) {
         columns={[
           { header: t('common.name'), render: (row) => <span className="font-medium">{row.name}</span> },
           { header: t('common.address'), render: (row) => row.address ?? '—' },
-          { header: t('common.property'), render: (row) => row.city ?? '—' },
+          { header: t('common.city'), render: (row) => row.city ?? '—' },
         ]}
       />
     </div>
@@ -222,7 +222,7 @@ export function InspectionsPage({ user }: { user: User }) {
       await api('/site-inspections', { method: 'POST', body: JSON.stringify({ propertyId }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   async function complete(id: string) {
@@ -230,7 +230,7 @@ export function InspectionsPage({ user }: { user: User }) {
       await api(`/site-inspections/${id}/complete`, { method: 'POST', body: JSON.stringify({ measurements }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -246,7 +246,7 @@ export function InspectionsPage({ user }: { user: User }) {
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </SelectField>
-            <Field label={t('common.summary')} value={measurements} onChange={setMeasurements} />
+            <Field label={t('common.measurements')} value={measurements} onChange={setMeasurements} />
             <PrimaryButton icon={Plus} type="submit">{t('buttons.createInspection')}</PrimaryButton>
           </form>
         </Card>
@@ -258,7 +258,7 @@ export function InspectionsPage({ user }: { user: User }) {
         columns={[
           { header: t('common.property'), render: (row) => propertyName(row.propertyId) },
           { header: t('pages.siteInspections'), render: (row) => <StatusBadge status={row.status} /> },
-          { header: t('common.summary'), render: (row) => row.measurements ?? '—' },
+          { header: t('common.measurements'), render: (row) => row.measurements ?? '—' },
           {
             header: t('buttons.complete'),
             render: (row) =>
@@ -290,7 +290,7 @@ export function DesignsPage({ user }: { user: User }) {
       await api('/designs', { method: 'POST', body: JSON.stringify({ propertyId, title }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   async function act(path: string, body?: object) {
@@ -298,7 +298,7 @@ export function DesignsPage({ user }: { user: User }) {
       await api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -369,7 +369,7 @@ export function QuotationsPage({ user }: { user: User }) {
       setSelected(await api(`/quotations/${id}`));
       setEditingId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.failedToLoad'));
+      setError(tError(err, 'common.failedToLoad'));
     }
   }
   async function create(event: FormEvent) {
@@ -379,7 +379,7 @@ export function QuotationsPage({ user }: { user: User }) {
       await reload();
       await open(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   function fillLine(item: any) {
@@ -410,7 +410,7 @@ export function QuotationsPage({ user }: { user: User }) {
       clearLine();
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   async function deleteLine(itemId: string) {
@@ -421,7 +421,7 @@ export function QuotationsPage({ user }: { user: User }) {
       if (editingId === itemId) clearLine();
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   async function send(id: string) {
@@ -430,7 +430,7 @@ export function QuotationsPage({ user }: { user: User }) {
       await reload();
       await open(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   async function respond(id: string, decision: 'ACCEPTED' | 'REJECTED') {
@@ -438,7 +438,7 @@ export function QuotationsPage({ user }: { user: User }) {
       await api(`/quotations/${id}/client-response`, { method: 'POST', body: JSON.stringify({ decision }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -499,7 +499,7 @@ export function QuotationsPage({ user }: { user: User }) {
             <StatusBadge status={selected.status} />
             <p className="text-sm">{t('common.amount')}: {formatMoney(selected.sellTotal)}</p>
             {user.role !== 'CLIENT' && selected.internalCost ? (
-              <p className="text-sm">{formatMoney(selected.internalCost)}</p>
+              <p className="text-sm">{t('common.internalCost')}: {formatMoney(selected.internalCost)}</p>
             ) : null}
           </div>
           {(selected.items ?? []).length === 0 ? <EmptyState title={t('empty.noBoqLines')} icon={Receipt} /> : null}
@@ -527,8 +527,8 @@ export function QuotationsPage({ user }: { user: User }) {
               <Field label={t('common.description')} value={description} onChange={setDescription} />
               <Field label={t('common.quantity')} value={quantity} onChange={setQuantity} />
               <Field label={t('common.unit')} value={unit} onChange={setUnit} />
-              <Field label={t('common.amount')} value={unitSell} onChange={setUnitSell} />
-              <Field label={t('common.amount')} value={unitCost} onChange={setUnitCost} />
+              <Field label={t('common.unitSell')} value={unitSell} onChange={setUnitSell} />
+              <Field label={t('common.unitCost')} value={unitCost} onChange={setUnitCost} />
               <PrimaryButton icon={Save} type="submit">{editingId ? t('buttons.saveLine') : t('buttons.addLine')}</PrimaryButton>
             </form>
           ) : null}
@@ -543,8 +543,8 @@ export function ContractsPage({ user }: { user: User }) {
   const { rows, error, setError, reload } = useRows('/contracts');
   const [quotations, setQuotations] = useState<any[]>([]);
   const [quotationId, setQuotationId] = useState('');
-  const [scopeSummary, setScopeSummary] = useState('Finishing works');
-  const [paymentSchedule, setPaymentSchedule] = useState('30% initial, 70% on handover');
+  const [scopeSummary, setScopeSummary] = useState(() => t('defaults.finishingWorks'));
+  const [paymentSchedule, setPaymentSchedule] = useState(() => t('defaults.paymentSchedule'));
   const [amount, setAmount] = useState('1000.00');
   useEffect(() => {
     if (user.role !== 'CLIENT') api<any[]>('/quotations').then(setQuotations).catch(() => undefined);
@@ -554,7 +554,7 @@ export function ContractsPage({ user }: { user: User }) {
       await api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -590,8 +590,8 @@ export function ContractsPage({ user }: { user: User }) {
             </div>
             {can(user, 'MANAGEMENT') && row.status === 'DRAFT' ? (
               <div className="grid gap-3 md:grid-cols-2">
-                <Field label={t('common.summary')} value={scopeSummary} onChange={setScopeSummary} />
-                <Field label={t('common.description')} value={paymentSchedule} onChange={setPaymentSchedule} />
+                <Field label={t('common.scope')} value={scopeSummary} onChange={setScopeSummary} />
+                <Field label={t('common.paymentSchedule')} value={paymentSchedule} onChange={setPaymentSchedule} />
                 <SecondaryButton icon={Pencil} type="button" onClick={() => act(`/contracts/${row.id}/prepare`, { scopeSummary, paymentSchedule })}>{t('buttons.prepare')}</SecondaryButton>
                 <SecondaryButton icon={Send} type="button" onClick={() => act(`/contracts/${row.id}/submit`)}>{t('buttons.submit')}</SecondaryButton>
               </div>
@@ -630,7 +630,7 @@ export function ProjectsPage({ user }: { user: User }) {
       await api('/projects', { method: 'POST', body: JSON.stringify({ contractId, name }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   return (
@@ -643,7 +643,7 @@ export function ProjectsPage({ user }: { user: User }) {
             <SelectField label={t('pages.contracts')} value={contractId} onChange={setContractId}>
               <option value="">{t('pages.contracts')}</option>
               {contracts.filter((c) => c.status === 'READY_FOR_EXECUTION' || c.status === 'IN_PROGRESS').map((c) => (
-                <option key={c.id} value={c.id}>{shortId(c.id)} · {c.status}</option>
+                <option key={c.id} value={c.id}>{shortId(c.id)} · {tStatus(c.status)}</option>
               ))}
             </SelectField>
             <Field label={t('common.name')} value={name} onChange={setName} />
@@ -682,7 +682,7 @@ export function WorkItemsPage({ user }: { user: User }) {
       await api('/work-items', { method: 'POST', body: JSON.stringify({ projectId, title }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   async function assign(id: string) {
@@ -690,7 +690,7 @@ export function WorkItemsPage({ user }: { user: User }) {
       await api(`/work-items/${id}/assign`, { method: 'POST', body: JSON.stringify({ userId: workerId }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   async function status(id: string, next: string) {
@@ -698,7 +698,7 @@ export function WorkItemsPage({ user }: { user: User }) {
       await api(`/work-items/${id}/status`, { method: 'POST', body: JSON.stringify({ status: next }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -713,7 +713,7 @@ export function WorkItemsPage({ user }: { user: User }) {
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </SelectField>
             <Field label={t('common.title')} value={title} onChange={setTitle} />
-            <Field label={t('common.name')} value={workerId} onChange={setWorkerId} />
+            <Field label={t('common.workerUserId')} value={workerId} onChange={setWorkerId} />
             <PrimaryButton icon={Plus} type="submit">{t('buttons.createWorkItem')}</PrimaryButton>
           </form>
         </Card>
@@ -762,7 +762,7 @@ export function DailyReportsPage({ user }: { user: User }) {
       });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.saveFailed'));
+      setError(tError(err, 'common.saveFailed'));
     }
   }
   return (
@@ -801,16 +801,16 @@ export function ProcurementPage({ user }: { user: User }) {
   const expenses = useRows('/expenses');
   const stock = useRows('/stock');
   const [amount, setAmount] = useState('100.00');
-  const [description, setDescription] = useState('Site expense');
+  const [description, setDescription] = useState(() => t('defaults.siteExpense'));
   const [sku, setSku] = useState('PAINT-01');
-  const [stockName, setStockName] = useState('Paint');
+  const [stockName, setStockName] = useState(() => t('defaults.paint'));
   const [qty, setQty] = useState('10');
   async function run(path: string, body?: object) {
     try {
       await api(path, { method: 'POST', body: body ? JSON.stringify(body) : '{}' });
       await Promise.all([purchases.reload(), expenses.reload(), stock.reload()]);
     } catch (err) {
-      purchases.setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      purchases.setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -824,7 +824,7 @@ export function ProcurementPage({ user }: { user: User }) {
           </Card>
           <Card title={t('pages.createStockItem')} icon={Boxes}>
             <div className="grid gap-3 md:grid-cols-3">
-              <Field label="SKU" value={sku} onChange={setSku} />
+              <Field label={t('common.sku')} value={sku} onChange={setSku} />
               <Field label={t('common.name')} value={stockName} onChange={setStockName} />
               <Field label={t('common.quantity')} value={qty} onChange={setQty} />
               <PrimaryButton icon={Save} type="button" onClick={() => run('/stock', { sku, name: stockName, quantity: qty, unit: 'pcs' })}>{t('buttons.saveStock')}</PrimaryButton>
@@ -889,9 +889,9 @@ export function ProcurementPage({ user }: { user: User }) {
         empty={t('empty.noStock')}
         emptyIcon={Boxes}
         columns={[
-          { header: 'SKU', render: (row) => row.sku },
+          { header: t('common.sku'), render: (row) => row.sku },
           { header: t('common.name'), render: (row) => row.name },
-          { header: t('common.quantity'), render: (row) => `${row.quantity} ${row.unit}` },
+          { header: t('common.quantity'), render: (row) => `${row.quantity} ${row.unit === 'pcs' ? t('common.pcs') : row.unit === 'm2' ? t('common.m2') : row.unit}` },
           {
             header: t('buttons.receive'),
             render: (row) =>
@@ -925,7 +925,7 @@ export function QualityPage({ user }: { user: User }) {
       await api('/quality-checks', { method: 'POST', body: JSON.stringify({ workItemId }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   async function decide(id: string, status: string) {
@@ -933,7 +933,7 @@ export function QualityPage({ user }: { user: User }) {
       await api(`/quality-checks/${id}/decide`, { method: 'POST', body: JSON.stringify({ status, clientVisible: true }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -946,7 +946,7 @@ export function QualityPage({ user }: { user: User }) {
             <div className="flex-1">
               <SelectField label={t('pages.workItems')} value={workItemId} onChange={setWorkItemId}>
                 <option value="">{t('pages.workItems')}</option>
-                {workItems.map((w) => <option key={w.id} value={w.id}>{w.title} · {w.status}</option>)}
+                {workItems.map((w) => <option key={w.id} value={w.id}>{w.title} · {tStatus(w.status)}</option>)}
               </SelectField>
             </div>
             <PrimaryButton icon={Plus} type="submit">{t('buttons.create')}</PrimaryButton>
@@ -988,7 +988,7 @@ export function FinancePage({ user }: { user: User }) {
       await api('/finance/transactions', { method: 'POST', body: JSON.stringify({ kind: 'PROGRESS', amount }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   async function reverse(id: string) {
@@ -996,7 +996,7 @@ export function FinancePage({ user }: { user: User }) {
       await api(`/finance/transactions/${id}/reverse`, { method: 'POST' });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -1016,9 +1016,9 @@ export function FinancePage({ user }: { user: User }) {
         empty={t('empty.noTransactions')}
         emptyIcon={Wallet}
         columns={[
-          { header: t('pages.finance'), render: (row) => row.kind },
+          { header: t('common.kind'), render: (row) => tStatus(row.kind) },
           { header: t('common.amount'), render: (row) => formatMoney(row.amount) },
-          { header: t('pages.finance'), render: (row) => <StatusBadge status={row.status} /> },
+          { header: t('common.status'), render: (row) => <StatusBadge status={row.status} /> },
           {
             header: t('buttons.reverse'),
             render: (row) =>
@@ -1050,7 +1050,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
       await api('/change-orders', { method: 'POST', body: JSON.stringify({ contractId, title, amountDelta }) });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.createFailed'));
+      setError(tError(err, 'common.createFailed'));
     }
   }
   async function act(path: string, body?: object) {
@@ -1058,7 +1058,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
       await api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -1120,7 +1120,7 @@ export function HandoverPage({ user }: { user: User }) {
       await api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -1136,7 +1136,7 @@ export function HandoverPage({ user }: { user: User }) {
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </SelectField>
             </div>
-            <PrimaryButton icon={Plus} type="button" onClick={() => act('/handover', { projectId })}>{t('buttons.create')}</PrimaryButton>
+            <PrimaryButton icon={Plus} type="button" onClick={() => act('/handover', { projectId })}>{t('buttons.startHandover')}</PrimaryButton>
           </div>
         </Card>
       ) : null}
@@ -1195,7 +1195,7 @@ export function DocumentsPage({ user }: { user: User }) {
       setFile(null);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setError(tError(err, 'common.actionFailed'));
     }
   }
   return (
@@ -1220,7 +1220,7 @@ export function DocumentsPage({ user }: { user: User }) {
         emptyIcon={FileText}
         columns={[
           { header: t('common.name'), render: (row) => <span className="font-medium">{row.fileName}</span> },
-          { header: t('common.quantity'), render: (row) => `${row.sizeBytes} B` },
+          { header: t('common.fileSize'), render: (row) => t('common.bytes', { n: row.sizeBytes ?? 0 }) },
           {
             header: t('buttons.download'),
             render: (row) => (
@@ -1265,9 +1265,9 @@ export function SimpleListPage({ kind }: { kind: 'customers' | 'workforce' | 'us
           emptyIcon={HardHat}
           columns={[
             { header: t('common.fullName'), render: (row) => <span className="font-medium">{row.fullName}</span> },
-            { header: t('common.name'), render: (row) => row.trade ?? '—' },
-            { header: t('common.project'), render: (row) => String(row.assignments?.length ?? 0) },
-            { header: t('common.amount'), render: (row) => (row.salaryAmount ? `${row.salaryAmount} ${row.salaryCurrency ?? ''}`.trim() : '—') },
+            { header: t('common.trade'), render: (row) => row.trade ?? '—' },
+            { header: t('common.assignments'), render: (row) => String(row.assignments?.length ?? 0) },
+            { header: t('common.salary'), render: (row) => (row.salaryAmount ? `${row.salaryAmount} ${row.salaryCurrency ?? ''}`.trim() : '—') },
           ]}
         />
       ) : null}
@@ -1280,7 +1280,7 @@ export function SimpleListPage({ kind }: { kind: 'customers' | 'workforce' | 'us
             { header: t('common.fullName'), render: (row) => <span className="font-medium">{row.fullName}</span> },
             { header: t('common.email'), render: (row) => row.email },
             { header: t('nav.users'), render: (row) => tRole(row.role) },
-            { header: t('pages.dashboard'), render: (row) => (row.isActive ? t('status.OPEN') : t('status.CANCELLED')) },
+            { header: t('common.status'), render: (row) => (row.isActive ? t('common.active') : t('common.inactive')) },
           ]}
         />
       ) : null}

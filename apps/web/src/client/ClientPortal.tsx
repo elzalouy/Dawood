@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { api, apiDownload, apiUpload } from '../api';
 import { LanguageSwitcher } from '../LanguageSwitcher';
-import { tNav, tRole, useI18n } from '../i18n';
+import { tError, tNav, tRole, useI18n } from '../i18n';
 import {
   DesignIcon,
   DocumentIcon,
@@ -257,7 +257,7 @@ function useLoad<T>(loader: () => Promise<T>, deps: unknown[] = []) {
         if (!cancelled) setData(value);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load');
+        if (!cancelled) setError(tError(err, 'common.failedToLoad'));
       });
     return () => {
       cancelled = true;
@@ -302,7 +302,7 @@ function HomePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader icon={<HomeIcon />} title={t('pages.clientPortal')} />
+      <PageHeader icon={<HomeIcon />} title={t('pages.clientPortal')} help={t('pages.clientHomeHelp')} />
       {error ? <ErrorText text={t('common.failedToLoad')} /> : null}
       {!data && !error ? <p className="text-base text-stone-600">{t('common.loading')}</p> : null}
       {data ? (
@@ -318,7 +318,7 @@ function HomePage() {
 
           <section className="space-y-3">
             <h2 className="break-words text-xl font-semibold">
-              {tNav('quotations')} · {t('buttons.accept')} / {t('buttons.reject')}
+              {t('pages.pendingActions')}
             </h2>
             {actions.length === 0 ? <EmptyState text={t('empty.noRecords')} /> : null}
             {actions.map((item) => (
@@ -519,7 +519,7 @@ function DesignsPage() {
       await api(`/designs/${id}/client-decision`, { method: 'POST', body: JSON.stringify({ decision }) });
       reload();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setActionError(tError(err, 'common.actionFailed'));
     }
   }
 
@@ -536,7 +536,7 @@ function DesignsPage() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="text-xl font-semibold">{design.title}</h2>
-                <p className="mt-1 text-base text-stone-600">{design.revision}</p>
+                <p className="mt-1 text-base text-stone-600">{t('common.revision', { n: design.revision })}</p>
               </div>
               <StatusBadge status={design.status} />
             </div>
@@ -549,7 +549,7 @@ function DesignsPage() {
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 <PrimaryButton onClick={() => decide(design.id, 'APPROVED')}>{t('buttons.approve')}</PrimaryButton>
                 <SecondaryButton onClick={() => decide(design.id, 'REVISION_REQUESTED')}>
-                  {t('status.REVISION_REQUESTED')}
+                  {t('buttons.requestRevision')}
                 </SecondaryButton>
                 <button
                   type="button"
@@ -590,7 +590,7 @@ function PaymentsPage() {
       setOpenId(id);
       setDetail(row);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setActionError(tError(err, 'common.actionFailed'));
     }
   }
 
@@ -603,7 +603,7 @@ function PaymentsPage() {
         setDetail(await api<QuotationDetail>(`/quotations/${id}`));
       }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setActionError(tError(err, 'common.actionFailed'));
     }
   }
 
@@ -613,7 +613,7 @@ function PaymentsPage() {
       await api(`/change-orders/${id}/client-response`, { method: 'POST', body: JSON.stringify({ decision }) });
       changeOrders.reload();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setActionError(tError(err, 'common.actionFailed'));
     }
   }
 
@@ -634,12 +634,12 @@ function PaymentsPage() {
                 <div className="break-words text-lg font-semibold">
                   {tNav('quotations')}: {formatMoney(row.sellTotal.amount, row.sellTotal.currency, locale)}
                 </div>
-                <div className="mt-1 text-sm text-stone-500">{row.version}</div>
+                <div className="mt-1 text-sm text-stone-500">{t('common.version', { n: row.version })}</div>
               </div>
               <StatusBadge status={row.status} />
             </div>
             <div className="mt-4">
-              <SecondaryButton onClick={() => openQuotation(row.id)}>{t('common.description')}</SecondaryButton>
+              <SecondaryButton onClick={() => openQuotation(row.id)}>{t('pages.quotationsBoq')}</SecondaryButton>
             </div>
             {openId === row.id && detail ? (
               <div className="mt-4 space-y-2">
@@ -678,7 +678,7 @@ function PaymentsPage() {
               <StatusBadge status={row.status} />
             </div>
             <p className="mt-3 text-base text-stone-700">
-              {t('common.summary')}: {row.scopeSummary ?? t('empty.noContracts')}
+              {t('common.summary')}: {row.scopeSummary || t('common.notProvided')}
             </p>
             {row.paymentSchedule ? <p className="mt-1 text-base text-stone-700">{row.paymentSchedule}</p> : null}
           </Card>
@@ -753,7 +753,7 @@ function DocumentsPage({ user }: { user: ClientUser }) {
       setFile(null);
       documents.reload();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setActionError(tError(err, 'common.actionFailed'));
     }
   }
 
@@ -780,7 +780,7 @@ function DocumentsPage({ user }: { user: ClientUser }) {
             </select>
           </label>
           <label className="block text-base">
-            {t('pages.uploadFile')}
+            {t('common.file')}
             <input
               className="mt-1 block w-full text-base"
               type="file"
@@ -825,7 +825,7 @@ function HandoverPage() {
       await api(`/handover/${id}/client-decision`, { method: 'POST', body: JSON.stringify({ decision }) });
       handovers.reload();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : t('common.actionFailed'));
+      setActionError(tError(err, 'common.actionFailed'));
     }
   }
 

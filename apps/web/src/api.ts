@@ -1,5 +1,17 @@
 const TOKEN_KEY = 'dawood.token';
 
+export class ApiError extends Error {
+  readonly code?: string;
+  readonly status: number;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -7,6 +19,18 @@ export function getToken(): string | null {
 export function setToken(token: string | null) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+function readError(body: unknown, status: number, fallback: string): ApiError {
+  const record = body && typeof body === 'object' ? (body as { message?: unknown; code?: unknown }) : {};
+  const rawMessage = record.message;
+  const message = Array.isArray(rawMessage)
+    ? rawMessage.filter((item) => typeof item === 'string').join(', ')
+    : typeof rawMessage === 'string'
+      ? rawMessage
+      : fallback;
+  const code = typeof record.code === 'string' ? record.code : undefined;
+  return new ApiError(message || fallback, status, code);
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -19,7 +43,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const response = await fetch(`/api/v1${path}`, { ...options, headers });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body.message ?? `Request failed (${response.status})`);
+    throw readError(body, response.status, `Request failed (${response.status})`);
   }
   return body as T;
 }
@@ -35,7 +59,7 @@ export async function apiDownload(path: string, fileName: string) {
   const response = await fetch(`/api/v1${path}`, { headers });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.message ?? `Download failed (${response.status})`);
+    throw readError(body, response.status, `Download failed (${response.status})`);
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);

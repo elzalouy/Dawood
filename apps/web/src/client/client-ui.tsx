@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { tStatus, useI18n } from '../i18n';
+import { t, tStatus, useI18n } from '../i18n';
 
 export function PageHeader({
   icon,
@@ -136,7 +136,7 @@ export function formatDate(value?: string | null, locale = 'en') {
 
 export function formatBytes(size?: number | null) {
   if (!size && size !== 0) return '—';
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  if (size < 1024) return t('common.bytes', { n: size });
+  if (size < 1024 * 1024) return t('common.kilobytes', { n: (size / 1024).toFixed(1) });
+  return t('common.megabytes', { n: (size / (1024 * 1024)).toFixed(1) });
 }

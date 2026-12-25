@@ -47,6 +47,17 @@ function interpolate(template: string, vars?: Record<string, string | number>): 
   );
 }
 
+function translateKey(key: string, vars?: Record<string, string | number>): string | undefined {
+  const translated = lookup(catalogs[currentLocale], key) ?? lookup(catalogs.en, key);
+  return translated === undefined ? undefined : interpolate(translated, vars);
+}
+
+function translateErrorMessage(message: string): string | undefined {
+  const current = catalogs[currentLocale] as { errors?: { messages?: Record<string, string> } };
+  const fallback = catalogs.en as { errors?: { messages?: Record<string, string> } };
+  return current.errors?.messages?.[message] ?? fallback.errors?.messages?.[message];
+}
+
 export function getLocale(): Locale {
   return currentLocale;
 }
@@ -62,23 +73,63 @@ export function applyDocumentLocale(locale: Locale = currentLocale) {
   document.documentElement.dir = dir;
   document.documentElement.setAttribute('dir', dir);
   document.body?.setAttribute('dir', dir);
+  const title = translateKey('app.title');
+  if (title) document.title = title;
 }
 
 export function t(key: string, vars?: Record<string, string | number>): string {
-  const translated = lookup(catalogs[currentLocale], key) ?? lookup(catalogs.en, key) ?? key;
-  return interpolate(translated, vars);
+  return translateKey(key, vars) ?? key;
 }
 
 export function tStatus(status: string): string {
-  return t(`status.${status}`);
+  return translateKey(`status.${status}`) ?? status.replaceAll('_', ' ');
 }
 
 export function tRole(role: string): string {
-  return t(`roles.${role}`);
+  return translateKey(`roles.${role}`) ?? role;
 }
 
 export function tNav(key: string): string {
   return t(`nav.${key}`);
+}
+
+export function tError(err: unknown, fallbackKey = 'common.actionFailed'): string {
+  const message = err instanceof Error ? err.message : '';
+  const code =
+    err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : undefined;
+
+  if (message) {
+    const byMessage = translateErrorMessage(message);
+    if (byMessage) return byMessage;
+
+    const leadMove = message.match(/^Cannot move lead from ([A-Z_]+) to ([A-Z_]+)$/);
+    if (leadMove) return t('errors.leadMove', { from: tStatus(leadMove[1]), to: tStatus(leadMove[2]) });
+
+    const workerMove = message.match(/^Worker cannot move ([A-Z_]+) to ([A-Z_]+)$/);
+    if (workerMove) return t('errors.workerMove', { from: tStatus(workerMove[1]), to: tStatus(workerMove[2]) });
+
+    if (/must be an email/i.test(message)) return t('errors.invalidEmail');
+    if (/must be longer than or equal to 8/i.test(message)) return t('errors.passwordMin');
+    if (/should not exist/i.test(message)) return t('errors.unexpectedField');
+    if (/must be a string|should not be empty|must be a UUID/i.test(message)) return t('errors.invalidField');
+
+    const requestFailed = message.match(/^Request failed \((\d+)\)$/);
+    if (requestFailed) return t('common.requestFailed', { status: requestFailed[1] });
+    const downloadFailed = message.match(/^Download failed \((\d+)\)$/);
+    if (downloadFailed) return t('common.downloadFailed');
+  }
+
+  if (code === 'UNAUTHENTICATED' && message === 'Invalid session') return t('errors.INVALID_SESSION');
+  if (code === 'FORBIDDEN' && message === 'Role is not allowed') return t('errors.ROLE_NOT_ALLOWED');
+
+  if (code) {
+    const byCode = translateKey(`errors.${code}`);
+    if (byCode) return byCode;
+  }
+
+  return message || t(fallbackKey);
 }
 
 export function setLocale(locale: Locale) {
@@ -117,6 +168,7 @@ export function useI18n() {
     tStatus,
     tRole,
     tNav,
+    tError,
     setLocale,
   };
 }
