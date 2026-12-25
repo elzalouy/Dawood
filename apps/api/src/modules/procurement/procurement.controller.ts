@@ -51,4 +51,10 @@ export class ProcurementController {
   pay(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.procurement.pay(user, id);
   }
+
+  @Post(':id/receive')
+  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  receive(@Param('id') id: string) {
+    return this.procurement.receive(id);
+  }
 }

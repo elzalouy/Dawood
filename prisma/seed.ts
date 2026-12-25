@@ -110,6 +110,20 @@ async function main() {
     },
   });
 
+  const workerUser = await prisma.user.findUniqueOrThrow({ where: { email: 'worker@dawood.local' } });
+  const existingWorker = await prisma.worker.findFirst({ where: { userId: workerUser.id } });
+  if (!existingWorker) {
+    await prisma.worker.create({
+      data: {
+        userId: workerUser.id,
+        fullName: workerUser.fullName,
+        trade: 'finishing',
+        salaryAmount: '8500.0000',
+        salaryCurrency: 'EGP',
+      },
+    });
+  }
+
   console.log('Seed complete.');
   console.log('Local password for all seeded users:', LOCAL_PASSWORD);
   console.log('Sample property for Client A:', propertyA.name);

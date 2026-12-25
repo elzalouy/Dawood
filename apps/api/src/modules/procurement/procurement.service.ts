@@ -14,11 +14,18 @@ export class ProcurementService {
 
   async create(actor: AuthUserDto, input: { totalAmount: string; supplierId?: string; projectId?: string }) {
     const money = Money.from(input.totalAmount, 'EGP');
+    let clientId: string | undefined;
+    if (input.projectId) {
+      const project = await this.prisma.project.findUnique({ where: { id: input.projectId } });
+      if (!project) throw new DomainError('PROJECT_NOT_FOUND', 'Project not found');
+      clientId = project.clientId;
+    }
     return this.prisma.purchaseRecord.create({
       data: {
         totalAmount: new Prisma.Decimal(money.amount),
         supplierId: input.supplierId,
         projectId: input.projectId,
+        clientId,
         createdById: actor.id,
         status: 'DRAFT',
       },
@@ -56,6 +63,17 @@ export class ProcurementService {
     return this.prisma.purchaseRecord.update({
       where: { id },
       data: { paidById: actor.id, status: 'ORDERED' },
+    });
+  }
+
+  async receive(id: string) {
+    const row = await this.require(id);
+    if (row.status !== 'ORDERED' && row.status !== 'PARTIALLY_RECEIVED') {
+      throw new DomainError('PROCUREMENT_GATE', 'Receive needs ORDERED status');
+    }
+    return this.prisma.purchaseRecord.update({
+      where: { id },
+      data: { status: 'RECEIVED' },
     });
   }
 

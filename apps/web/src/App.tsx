@@ -137,9 +137,14 @@ function Shell({ user, onLogout }: { user: AuthUserDto; onLogout: () => void }) 
           <Route path="/quotations" element={<ListPage title="Quotations" path="/quotations" />} />
           <Route path="/contracts" element={<ListPage title="Contracts" path="/contracts" />} />
           <Route path="/projects" element={<ListPage title="Projects" path="/projects" />} />
+          <Route path="/work-items" element={<ListPage title="Work items" path="/work-items" />} />
+          <Route path="/daily-reports" element={<ListPage title="Daily reports" path="/daily-reports" />} />
+          <Route path="/workforce" element={<ListPage title="Workforce" path="/workforce" />} />
           <Route path="/procurement" element={<ListPage title="Procurement" path="/procurement" />} />
           <Route path="/quality" element={<ListPage title="Quality checks" path="/quality-checks" />} />
           <Route path="/finance" element={<ListPage title="Finance transactions" path="/finance/transactions" />} />
+          <Route path="/change-orders" element={<ListPage title="Change orders" path="/change-orders" />} />
+          <Route path="/handover" element={<ListPage title="Handover" path="/handover" />} />
           <Route path="/users" element={<ListPage title="Users" path="/users" />} />
           <Route path="/portal" element={<PortalPage />} />
         </Routes>
@@ -155,6 +160,9 @@ function navFor(role: Role) {
       { to: '/portal', label: 'My work' },
       { to: '/designs', label: 'Designs' },
       { to: '/quotations', label: 'Quotations' },
+      { to: '/contracts', label: 'Contracts' },
+      { to: '/change-orders', label: 'Change orders' },
+      { to: '/handover', label: 'Handover' },
     ];
   }
   const links = [{ to: '/', label: 'Dashboard' }];
@@ -169,17 +177,40 @@ function navFor(role: Role) {
       { to: '/quotations', label: 'Quotations' },
       { to: '/contracts', label: 'Contracts' },
       { to: '/projects', label: 'Projects' },
+      { to: '/work-items', label: 'Work items' },
+      { to: '/daily-reports', label: 'Daily reports' },
+      { to: '/workforce', label: 'Workforce' },
+      { to: '/change-orders', label: 'Change orders' },
+      { to: '/handover', label: 'Handover' },
     );
   }
   if (role === 'INTERIOR_DESIGN_ENGINEER') {
     links.push({ to: '/properties', label: 'Properties' }, { to: '/inspections', label: 'Inspections' }, { to: '/designs', label: 'Designs' });
   }
   if (role === 'QUALITY_PROCUREMENT_ENGINEER') {
-    links.push({ to: '/inspections', label: 'Inspections' }, { to: '/procurement', label: 'Procurement' }, { to: '/quality', label: 'Quality' });
+    links.push(
+      { to: '/inspections', label: 'Inspections' },
+      { to: '/procurement', label: 'Procurement' },
+      { to: '/quality', label: 'Quality' },
+      { to: '/handover', label: 'Handover' },
+    );
   }
-  if (role === 'EXECUTION_TEAM_WORKER') links.push({ to: '/projects', label: 'Assigned projects' });
+  if (role === 'EXECUTION_TEAM_WORKER') {
+    links.push(
+      { to: '/projects', label: 'Assigned projects' },
+      { to: '/work-items', label: 'My work items' },
+      { to: '/daily-reports', label: 'Daily reports' },
+    );
+  }
   if (role === 'FINANCE_ACCOUNTANT') {
-    links.push({ to: '/customers', label: 'Customers' }, { to: '/quotations', label: 'Quotations' }, { to: '/finance', label: 'Finance' }, { to: '/procurement', label: 'Procurement' });
+    links.push(
+      { to: '/customers', label: 'Customers' },
+      { to: '/quotations', label: 'Quotations' },
+      { to: '/contracts', label: 'Contracts' },
+      { to: '/finance', label: 'Finance' },
+      { to: '/procurement', label: 'Procurement' },
+      { to: '/change-orders', label: 'Change orders' },
+    );
   }
   return links;
 }

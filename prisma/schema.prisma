@@ -328,6 +328,7 @@ model Project {
   workItems   WorkItem[]
   assignments WorkerAssignment[]
   handovers   Handover[]
+  dailyReports DailyReport[]
 
   @@index([clientId])
   @@map("projects")
@@ -525,6 +526,23 @@ model Handover {
 
   @@index([clientId])
   @@map("handovers")
+}
+
+model DailyReport {
+  id           String   @id @default(uuid()) @db.Uuid
+  projectId    String   @db.Uuid
+  clientId     String   @db.Uuid
+  authorId     String   @db.Uuid
+  workItemId   String?  @db.Uuid
+  reportDate   DateTime
+  summary      String
+  progressNote String?
+  createdAt    DateTime @default(now())
+  project      Project  @relation(fields: [projectId], references: [id])
+
+  @@index([clientId])
+  @@index([projectId, reportDate])
+  @@map("daily_reports")
 }
 
 model AppConfig {

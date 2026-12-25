@@ -1,28 +1,54 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
+import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
-import { PrismaService } from '../../prisma/prisma.service';
+import { WorkforceService } from './workforce.service';
+
+class CreateWorkerDto {
+  @IsString()
+  fullName!: string;
+
+  @IsOptional()
+  @IsString()
+  trade?: string;
+
+  @IsOptional()
+  @IsUUID()
+  userId?: string;
+
+  @IsOptional()
+  @IsString()
+  salaryAmount?: string;
+}
+
+class AssignWorkerDto {
+  @IsUUID()
+  workerId!: string;
+
+  @IsUUID()
+  projectId!: string;
+}
 
 @Controller('workforce')
 export class WorkforceController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly workforce: WorkforceService) {}
 
   @Get()
   @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'EXECUTION_TEAM_WORKER')
-  async list(@CurrentUser() user: AuthUserDto) {
-    const workers = await this.prisma.worker.findMany({ orderBy: { fullName: 'asc' } });
-    if (user.role === 'EXECUTION_TEAM_WORKER' || user.role === 'MANAGEMENT' || user.role === 'FINANCE_ACCOUNTANT') {
-      return workers.map((worker) => {
-        const base = { id: worker.id, fullName: worker.fullName, trade: worker.trade, userId: worker.userId };
-        if (user.role === 'EXECUTION_TEAM_WORKER') return base;
-        return {
-          ...base,
-          salaryAmount: worker.salaryAmount ? worker.salaryAmount.toFixed(4) : null,
-          salaryCurrency: worker.salaryCurrency,
-        };
-      });
-    }
-    return [];
+  list(@CurrentUser() user: AuthUserDto) {
+    return this.workforce.list(user);
+  }
+
+  @Post('workers')
+  @Roles('MANAGEMENT')
+  create(@Body() body: CreateWorkerDto) {
+    return this.workforce.create(body);
+  }
+
+  @Post('assign')
+  @Roles('MANAGEMENT')
+  assign(@Body() body: AssignWorkerDto) {
+    return this.workforce.assign(body.workerId, body.projectId);
   }
 }

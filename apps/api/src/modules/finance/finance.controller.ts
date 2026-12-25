@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -41,5 +41,11 @@ export class FinanceController {
   @Roles('FINANCE_ACCOUNTANT')
   reverse(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.finance.reverse(user, id);
+  }
+
+  @Patch(':id')
+  @Roles('FINANCE_ACCOUNTANT', 'MANAGEMENT', 'SUPER_ADMIN')
+  editPosted() {
+    return this.finance.editPosted();
   }
 }

@@ -50,6 +50,9 @@ export class ReportingController {
       purchases,
       qualityChecks,
       transactions,
+      dailyReports,
+      changeOrders,
+      handovers,
     ] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.lead.count(),
@@ -63,6 +66,9 @@ export class ReportingController {
       this.prisma.purchaseRecord.count(),
       this.prisma.qualityCheck.count(),
       this.prisma.financialTransaction.count(),
+      this.prisma.dailyReport.count(),
+      this.prisma.changeOrder.count(),
+      this.prisma.handover.count(),
     ]);
 
     return {
@@ -81,6 +87,9 @@ export class ReportingController {
         purchases,
         qualityChecks,
         transactions,
+        dailyReports,
+        changeOrders,
+        handovers,
       },
     };
   }

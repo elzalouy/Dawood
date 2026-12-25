@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { IsString, IsUUID } from 'class-validator';
-import { AuthUserDto } from '@dawood/contracts';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import { AuthUserDto, WORK_ITEM_STATUSES } from '@dawood/contracts';
+import { WorkItemStatus } from '@prisma/client';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
 import { ProjectsService } from './projects.service';
@@ -11,6 +12,53 @@ class CreateProjectDto {
 
   @IsString()
   name!: string;
+}
+
+class CreateWorkItemDto {
+  @IsUUID()
+  projectId!: string;
+
+  @IsString()
+  title!: string;
+}
+
+class AssignWorkItemDto {
+  @IsUUID()
+  userId!: string;
+}
+
+class WorkItemStatusDto {
+  @IsIn(WORK_ITEM_STATUSES)
+  status!: WorkItemStatus;
+}
+
+class DailyReportDto {
+  @IsUUID()
+  projectId!: string;
+
+  @IsOptional()
+  @IsUUID()
+  workItemId?: string;
+
+  @IsString()
+  reportDate!: string;
+
+  @IsString()
+  summary!: string;
+
+  @IsOptional()
+  @IsString()
+  progressNote?: string;
+}
+
+class StartHandoverDto {
+  @IsUUID()
+  projectId!: string;
+}
+
+class HandoverDecisionDto {
+  @IsIn(['ACCEPTED', 'REJECTED'])
+  decision!: 'ACCEPTED' | 'REJECTED';
 }
 
 @Controller()
@@ -29,15 +77,79 @@ export class ProjectsController {
     return this.projects.create(body.contractId, body.name);
   }
 
+  @Get('projects/:id')
+  @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT', 'FINANCE_ACCOUNTANT')
+  get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.projects.get(user, id);
+  }
+
   @Get('work-items')
   @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
   workItems(@CurrentUser() user: AuthUserDto) {
     return this.projects.listWorkItems(user);
   }
 
+  @Post('work-items')
+  @Roles('MANAGEMENT')
+  createWorkItem(@Body() body: CreateWorkItemDto) {
+    return this.projects.createWorkItem(body);
+  }
+
+  @Post('work-items/:id/assign')
+  @Roles('MANAGEMENT')
+  assign(@Param('id') id: string, @Body() body: AssignWorkItemDto) {
+    return this.projects.assignWorkItem(id, body.userId);
+  }
+
+  @Post('work-items/:id/status')
+  @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER')
+  status(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: WorkItemStatusDto) {
+    return this.projects.updateWorkItemStatus(user, id, body.status);
+  }
+
+  @Get('daily-reports')
+  @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
+  dailyReports(@CurrentUser() user: AuthUserDto) {
+    return this.projects.listDailyReports(user);
+  }
+
+  @Post('daily-reports')
+  @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER')
+  createDailyReport(@CurrentUser() user: AuthUserDto, @Body() body: DailyReportDto) {
+    return this.projects.createDailyReport(user, body);
+  }
+
   @Get('handover')
   @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
   handover(@CurrentUser() user: AuthUserDto) {
     return this.projects.listHandovers(user);
+  }
+
+  @Post('handover')
+  @Roles('MANAGEMENT')
+  startHandover(@Body() body: StartHandoverDto) {
+    return this.projects.startHandover(body.projectId);
+  }
+
+  @Post('handover/:id/internal-pass')
+  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER')
+  internalPass(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.projects.passInternalReview(user, id);
+  }
+
+  @Post('handover/:id/client-decision')
+  @Roles('CLIENT')
+  clientDecision(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Body() body: HandoverDecisionDto,
+  ) {
+    return this.projects.clientHandoverDecision(user, id, body.decision);
+  }
+
+  @Post('handover/:id/complete')
+  @Roles('MANAGEMENT')
+  complete(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.projects.markHandedOver(user, id);
   }
 }

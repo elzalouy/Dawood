@@ -27,7 +27,7 @@ export class FinanceService {
 
   async post(actor: AuthUserDto, input: { kind: string; amount: string; clientId?: string; memo?: string }) {
     const money = Money.from(input.amount, 'EGP');
-    return this.prisma.financialTransaction.create({
+    const row = await this.prisma.financialTransaction.create({
       data: {
         kind: input.kind,
         amount: new Prisma.Decimal(money.amount),
@@ -37,6 +37,16 @@ export class FinanceService {
         status: 'POSTED',
       },
     });
+    return {
+      id: row.id,
+      kind: row.kind,
+      status: row.status,
+      amount: { amount: row.amount.toFixed(4), currency: row.currency },
+    };
+  }
+
+  editPosted(): never {
+    throw new DomainError('FINANCE_GATE', 'A posted financial transaction cannot be edited. Use a reversal.');
   }
 
   async reverse(actor: AuthUserDto, id: string) {
