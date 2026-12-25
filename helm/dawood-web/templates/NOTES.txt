@@ -1,0 +1,1 @@
+Dawood web chart. The web pod proxies /api to the API service.

@@ -1,0 +1,71 @@
+# Structure copied from lebara-charts values-staging.yaml
+# TEMPORARY placeholders: image registry, namespace, and hosts are not confirmed.
+env: staging
+pvc:
+  create: false
+  storage_class: nfs
+  volumes_list: []
+config_maps:
+  create: false
+  configs_list: []
+deployment:
+  create_deployment: true
+  name: staging-dawood-api
+  deployment_type: Deployment
+  image: replace-me/dawood-api
+  tag: staging
+  replicas: 1
+  pull_policy: Always
+  history_limit: 3
+  restart_policy: Always
+  set_requests: true
+  cpu_requests: 100m
+  memory_requests: 400Mi
+  set_limits: true
+  cpu_limits: 250m
+  memory_limits: 700Mi
+  use_command: false
+  command: /bin/sh
+  use_args: false
+  command_args:
+    - -c
+    - node dist/main.js
+  create_service: true
+  service_type: ClusterIP
+  ports_list:
+    - TCP|3000|80
+  use_secret: true
+  secret_list:
+    - docker-secret
+  mount_volumes: false
+  volumes_list: []
+  mount_configs: false
+  configs_list: []
+  load_env: true
+  load_secret_env: true
+  app_secret_name: staging-dawood-api-secrets
+  use_probes: true
+  probe_type: httpGet
+  probe_port: 3000
+  probe_path: /api/v1/health
+  probe_scheme: HTTP
+  probe_command: ls -la
+  probe_interval: 10
+  fail_count: 6
+  success_count: 3
+  startup_fail_count: 30
+  start_delay: 10
+  probe_timeout: 3
+ingress:
+  enabled: false
+  className: nginx
+  port: 80
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "65"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "65"
+  hosts:
+    - host: dawood-api.staging.example.invalid
+      paths:
+        - path: /
+          pathType: Prefix

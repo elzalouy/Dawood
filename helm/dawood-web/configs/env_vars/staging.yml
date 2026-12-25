@@ -1,0 +1,2 @@
+# lebara-frontend keeps this file and sets load_env: false.
+# Web runtime config is API_UPSTREAM on the Deployment.

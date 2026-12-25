@@ -1,0 +1,16 @@
+.git
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+build
+**/.env
+**/.env.local
+*.log
+.DS_Store
+*.tsbuildinfo
+**/*.tsbuildinfo
+storage
+helm
+.github

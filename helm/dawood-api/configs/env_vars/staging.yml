@@ -1,0 +1,13 @@
+# Non-secret env only. DATABASE_URL and JWT_SECRET come from a cluster Secret.
+- name: "NODE_ENV"
+  value: "staging"
+- name: "API_PORT"
+  value: "3000"
+- name: "WEB_ORIGIN"
+  value: "https://dawood.staging.example.invalid"
+- name: "JWT_EXPIRES_IN"
+  value: "8h"
+- name: "VAT_RATE"
+  value: "0.14"
+- name: "DEFAULT_CURRENCY"
+  value: "EGP"
