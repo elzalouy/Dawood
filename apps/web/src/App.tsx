@@ -286,7 +286,28 @@ function Shell({ user, onLogout }: { user: AuthUserDto; onLogout: () => void }) 
 
 function navFor(role: Role): NavItem[] {
   const links: NavItem[] = [{ to: '/', key: 'dashboard', icon: LayoutDashboard }];
-  if (role === 'SUPER_ADMIN') links.push({ to: '/users', key: 'users', icon: ShieldCheck });
+  if (role === 'SUPER_ADMIN') {
+    links.push(
+      { to: '/users', key: 'users', icon: ShieldCheck },
+      { to: '/leads', key: 'leads', icon: ClipboardList },
+      { to: '/customers', key: 'customers', icon: Users },
+      { to: '/properties', key: 'properties', icon: Building2 },
+      { to: '/inspections', key: 'inspections', icon: Ruler },
+      { to: '/designs', key: 'designs', icon: Palette },
+      { to: '/quotations', key: 'quotations', icon: Receipt },
+      { to: '/contracts', key: 'contracts', icon: ScrollText },
+      { to: '/projects', key: 'projects', icon: FolderKanban },
+      { to: '/work-items', key: 'workItems', icon: Hammer },
+      { to: '/daily-reports', key: 'dailyReports', icon: FileText },
+      { to: '/workforce', key: 'workforce', icon: HardHat },
+      { to: '/procurement', key: 'procurement', icon: ShoppingCart },
+      { to: '/quality', key: 'quality', icon: ClipboardCheck },
+      { to: '/finance', key: 'finance', icon: Wallet },
+      { to: '/change-orders', key: 'changeOrders', icon: Boxes },
+      { to: '/handover', key: 'handover', icon: Package },
+      { to: '/documents', key: 'documents', icon: FileText },
+    );
+  }
   if (role === 'MANAGEMENT') {
     links.push(
       { to: '/leads', key: 'leads', icon: ClipboardList },

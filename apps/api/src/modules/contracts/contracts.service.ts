@@ -114,7 +114,7 @@ export class ContractsService {
   }
 
   async recordInitialPayment(actor: AuthUserDto, id: string, amount: string) {
-    if (actor.role !== 'FINANCE_ACCOUNTANT') {
+    if (actor.role !== 'FINANCE_ACCOUNTANT' && actor.role !== 'SUPER_ADMIN') {
       throw new DomainError('FORBIDDEN', 'Only Finance / Accountant records initial payment');
     }
     const contract = await this.requireContract(id);

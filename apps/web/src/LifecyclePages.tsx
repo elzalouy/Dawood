@@ -60,6 +60,10 @@ type Role =
 
 type User = { id: string; role: Role; clientId: string | null };
 
+function can(user: User, ...roles: Role[]) {
+  return user.role === 'SUPER_ADMIN' || roles.includes(user.role);
+}
+
 function useRows(path: string) {
   const { t } = useI18n();
   const [rows, setRows] = useState<any[] | null>(null);
@@ -108,7 +112,7 @@ export function LeadsPage({ user }: { user: User }) {
       setError(err instanceof Error ? err.message : t('common.actionFailed'));
     }
   }
-  if (user.role !== 'MANAGEMENT') return <p>{t('common.managementOnly')}</p>;
+  if (!can(user, 'MANAGEMENT')) return <p>{t('common.managementOnly')}</p>;
   return (
     <div className="space-y-5">
       <PageHeader icon={ClipboardList} title={t('pages.leads')} help={t('app.tagline')} />
@@ -157,7 +161,7 @@ export function PropertiesPage({ user }: { user: User }) {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   useEffect(() => {
-    if (user.role === 'MANAGEMENT') api<any[]>('/customers').then(setCustomers).catch(() => undefined);
+    if (can(user, 'MANAGEMENT')) api<any[]>('/customers').then(setCustomers).catch(() => undefined);
   }, [user.role]);
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -172,7 +176,7 @@ export function PropertiesPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={Building2} title={t('pages.properties')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'MANAGEMENT' ? (
+      {can(user, 'MANAGEMENT') ? (
         <Card title={t('pages.createProperty')} icon={Plus}>
           <form onSubmit={create} className="grid gap-3 md:grid-cols-3">
             <SelectField label={t('common.customer')} value={customerId} onChange={setCustomerId}>
@@ -210,7 +214,7 @@ export function InspectionsPage({ user }: { user: User }) {
   useEffect(() => {
     api<any[]>('/properties').then(setProperties).catch(() => undefined);
   }, []);
-  const canWrite = ['MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER'].includes(user.role);
+  const canWrite = can(user, 'MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER');
   const propertyName = (id: string) => properties.find((p) => p.id === id)?.name ?? shortId(id);
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -301,7 +305,7 @@ export function DesignsPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={Palette} title={t('pages.designs')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'INTERIOR_DESIGN_ENGINEER' ? (
+      {can(user, 'INTERIOR_DESIGN_ENGINEER') ? (
         <Card title={t('pages.createDesign')} icon={Plus}>
           <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
             <SelectField label={t('common.property')} value={propertyId} onChange={setPropertyId}>
@@ -358,7 +362,7 @@ export function QuotationsPage({ user }: { user: User }) {
   const [unitCost, setUnitCost] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   useEffect(() => {
-    if (user.role === 'MANAGEMENT') api<any[]>('/designs').then(setDesigns).catch(() => undefined);
+    if (can(user, 'MANAGEMENT')) api<any[]>('/designs').then(setDesigns).catch(() => undefined);
   }, [user.role]);
   async function open(id: string) {
     try {
@@ -441,7 +445,7 @@ export function QuotationsPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={Receipt} title={t('pages.quotationsBoq')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'MANAGEMENT' ? (
+      {can(user, 'MANAGEMENT') ? (
         <Card title={t('pages.createDraftQuotation')} icon={Plus}>
           <form onSubmit={create} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
@@ -475,7 +479,7 @@ export function QuotationsPage({ user }: { user: User }) {
             header: t('buttons.send'),
             render: (row) => (
               <ActionRow>
-                {user.role === 'MANAGEMENT' && row.status === 'DRAFT' ? (
+                {can(user, 'MANAGEMENT') && row.status === 'DRAFT' ? (
                   <SecondaryButton icon={Send} type="button" onClick={() => send(row.id)}>{t('buttons.send')}</SecondaryButton>
                 ) : null}
                 {user.role === 'CLIENT' && row.status === 'SENT' ? (
@@ -509,7 +513,7 @@ export function QuotationsPage({ user }: { user: User }) {
                     {item.unitCost ? ` · ${formatMoney(item.unitCost)}` : ''}
                   </div>
                 </div>
-                {user.role === 'MANAGEMENT' && selected.status === 'DRAFT' ? (
+                {can(user, 'MANAGEMENT') && selected.status === 'DRAFT' ? (
                   <ActionRow>
                     <SecondaryButton icon={Pencil} type="button" onClick={() => fillLine(item)}>{t('buttons.edit')}</SecondaryButton>
                     <DangerButton icon={Trash2} type="button" onClick={() => deleteLine(item.id)}>{t('buttons.delete')}</DangerButton>
@@ -518,7 +522,7 @@ export function QuotationsPage({ user }: { user: User }) {
               </div>
             ))}
           </div>
-          {user.role === 'MANAGEMENT' && selected.status === 'DRAFT' ? (
+          {can(user, 'MANAGEMENT') && selected.status === 'DRAFT' ? (
             <form onSubmit={saveLine} className="grid gap-3 md:grid-cols-3">
               <Field label={t('common.description')} value={description} onChange={setDescription} />
               <Field label={t('common.quantity')} value={quantity} onChange={setQuantity} />
@@ -557,7 +561,7 @@ export function ContractsPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={ScrollText} title={t('pages.contracts')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'MANAGEMENT' ? (
+      {can(user, 'MANAGEMENT') ? (
         <Card title={t('pages.createContract')} icon={Plus}>
           <form onSubmit={(e) => { e.preventDefault(); void act('/contracts', { quotationId }); }} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
@@ -584,7 +588,7 @@ export function ContractsPage({ user }: { user: User }) {
               </div>
               <StatusBadge status={row.status} />
             </div>
-            {user.role === 'MANAGEMENT' && row.status === 'DRAFT' ? (
+            {can(user, 'MANAGEMENT') && row.status === 'DRAFT' ? (
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label={t('common.summary')} value={scopeSummary} onChange={setScopeSummary} />
                 <Field label={t('common.description')} value={paymentSchedule} onChange={setPaymentSchedule} />
@@ -592,13 +596,13 @@ export function ContractsPage({ user }: { user: User }) {
                 <SecondaryButton icon={Send} type="button" onClick={() => act(`/contracts/${row.id}/submit`)}>{t('buttons.submit')}</SecondaryButton>
               </div>
             ) : null}
-            {user.role === 'MANAGEMENT' && row.status === 'PENDING_APPROVAL' ? (
+            {can(user, 'MANAGEMENT') && row.status === 'PENDING_APPROVAL' ? (
               <SecondaryButton icon={Check} type="button" onClick={() => act(`/contracts/${row.id}/approve`)}>{t('buttons.approve')}</SecondaryButton>
             ) : null}
-            {user.role === 'MANAGEMENT' && row.status === 'APPROVED' ? (
+            {can(user, 'MANAGEMENT') && row.status === 'APPROVED' ? (
               <SecondaryButton icon={Check} type="button" onClick={() => act(`/contracts/${row.id}/sign`)}>{t('buttons.recordSign')}</SecondaryButton>
             ) : null}
-            {user.role === 'FINANCE_ACCOUNTANT' && row.status === 'AWAITING_INITIAL_PAYMENT' ? (
+            {can(user, 'FINANCE_ACCOUNTANT') && row.status === 'AWAITING_INITIAL_PAYMENT' ? (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <Field label={t('common.amount')} value={amount} onChange={setAmount} />
                 <SecondaryButton icon={Wallet} type="button" onClick={() => act(`/contracts/${row.id}/initial-payment`, { amount })}>{t('buttons.recordPayment')}</SecondaryButton>
@@ -618,7 +622,7 @@ export function ProjectsPage({ user }: { user: User }) {
   const [contractId, setContractId] = useState('');
   const [name, setName] = useState('');
   useEffect(() => {
-    if (user.role === 'MANAGEMENT') api<any[]>('/contracts').then(setContracts).catch(() => undefined);
+    if (can(user, 'MANAGEMENT')) api<any[]>('/contracts').then(setContracts).catch(() => undefined);
   }, [user.role]);
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -633,7 +637,7 @@ export function ProjectsPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={FolderKanban} title={t('pages.projects')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'MANAGEMENT' ? (
+      {can(user, 'MANAGEMENT') ? (
         <Card title={t('pages.openProject')} icon={Plus}>
           <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
             <SelectField label={t('pages.contracts')} value={contractId} onChange={setContractId}>
@@ -701,7 +705,7 @@ export function WorkItemsPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={Hammer} title={t('pages.workItems')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'MANAGEMENT' ? (
+      {can(user, 'MANAGEMENT') ? (
         <Card title={t('pages.createAndAssign')} icon={Plus}>
           <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
             <SelectField label={t('common.project')} value={projectId} onChange={setProjectId}>
@@ -726,10 +730,10 @@ export function WorkItemsPage({ user }: { user: User }) {
             header: t('buttons.assign'),
             render: (row) => (
               <ActionRow>
-                {user.role === 'MANAGEMENT' ? <SecondaryButton icon={UserPlus} type="button" onClick={() => assign(row.id)}>{t('buttons.assign')}</SecondaryButton> : null}
-                {user.role === 'MANAGEMENT' && row.status === 'APPROVED' ? <SecondaryButton icon={Check} type="button" onClick={() => status(row.id, 'COMPLETED')}>{t('buttons.complete')}</SecondaryButton> : null}
-                {user.role === 'EXECUTION_TEAM_WORKER' && row.status === 'READY' ? <SecondaryButton icon={Hammer} type="button" onClick={() => status(row.id, 'IN_PROGRESS')}>{t('buttons.start')}</SecondaryButton> : null}
-                {user.role === 'EXECUTION_TEAM_WORKER' && row.status === 'IN_PROGRESS' ? <SecondaryButton icon={ClipboardCheck} type="button" onClick={() => status(row.id, 'PENDING_INSPECTION')}>{t('buttons.submitInspection')}</SecondaryButton> : null}
+                {can(user, 'MANAGEMENT') ? <SecondaryButton icon={UserPlus} type="button" onClick={() => assign(row.id)}>{t('buttons.assign')}</SecondaryButton> : null}
+                {can(user, 'MANAGEMENT') && row.status === 'APPROVED' ? <SecondaryButton icon={Check} type="button" onClick={() => status(row.id, 'COMPLETED')}>{t('buttons.complete')}</SecondaryButton> : null}
+                {can(user, 'EXECUTION_TEAM_WORKER') && row.status === 'READY' ? <SecondaryButton icon={Hammer} type="button" onClick={() => status(row.id, 'IN_PROGRESS')}>{t('buttons.start')}</SecondaryButton> : null}
+                {can(user, 'EXECUTION_TEAM_WORKER') && row.status === 'IN_PROGRESS' ? <SecondaryButton icon={ClipboardCheck} type="button" onClick={() => status(row.id, 'PENDING_INSPECTION')}>{t('buttons.submitInspection')}</SecondaryButton> : null}
               </ActionRow>
             ),
           },
@@ -765,7 +769,7 @@ export function DailyReportsPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={FileText} title={t('pages.dailyReports')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'MANAGEMENT' || user.role === 'EXECUTION_TEAM_WORKER' ? (
+      {can(user, 'MANAGEMENT', 'EXECUTION_TEAM_WORKER') ? (
         <Card title={t('pages.writeDailyReport')} icon={Plus}>
           <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
             <SelectField label={t('common.project')} value={projectId} onChange={setProjectId}>
@@ -813,7 +817,7 @@ export function ProcurementPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={ShoppingCart} title={t('pages.procurement')} help={t('app.tagline')} />
       <ErrorBanner message={purchases.error} />
-      {user.role === 'QUALITY_PROCUREMENT_ENGINEER' ? (
+      {can(user, 'QUALITY_PROCUREMENT_ENGINEER') ? (
         <>
           <Card title={t('pages.createPurchase')} icon={Plus}>
             <PrimaryButton icon={Plus} type="button" onClick={() => run('/procurement', { totalAmount: amount })}>{t('buttons.createDraftPurchase')}</PrimaryButton>
@@ -828,7 +832,7 @@ export function ProcurementPage({ user }: { user: User }) {
           </Card>
         </>
       ) : null}
-      {user.role === 'QUALITY_PROCUREMENT_ENGINEER' || user.role === 'FINANCE_ACCOUNTANT' ? (
+      {can(user, 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT') ? (
         <Card title={t('pages.createExpense')} icon={Wallet}>
           <div className="grid gap-3 md:grid-cols-2">
             <Field label={t('common.amount')} value={amount} onChange={setAmount} />
@@ -849,10 +853,10 @@ export function ProcurementPage({ user }: { user: User }) {
             header: t('buttons.submit'),
             render: (row) => (
               <ActionRow>
-                {user.role === 'QUALITY_PROCUREMENT_ENGINEER' && row.status === 'DRAFT' ? <SecondaryButton icon={Send} type="button" onClick={() => run(`/procurement/${row.id}/submit`)}>{t('buttons.submit')}</SecondaryButton> : null}
-                {(user.role === 'MANAGEMENT' || user.role === 'FINANCE_ACCOUNTANT') && row.status === 'PENDING_APPROVAL' ? <SecondaryButton icon={Check} type="button" onClick={() => run(`/procurement/${row.id}/approve`)}>{t('buttons.approve')}</SecondaryButton> : null}
-                {user.role === 'FINANCE_ACCOUNTANT' && row.status === 'APPROVED' ? <SecondaryButton icon={Wallet} type="button" onClick={() => run(`/procurement/${row.id}/pay`)}>{t('buttons.pay')}</SecondaryButton> : null}
-                {user.role === 'QUALITY_PROCUREMENT_ENGINEER' && row.status === 'ORDERED' ? <SecondaryButton icon={Package} type="button" onClick={() => run(`/procurement/${row.id}/receive`, { sku, name: stockName, quantity: qty, unit: 'pcs' })}>{t('buttons.receive')}</SecondaryButton> : null}
+                {can(user, 'QUALITY_PROCUREMENT_ENGINEER') && row.status === 'DRAFT' ? <SecondaryButton icon={Send} type="button" onClick={() => run(`/procurement/${row.id}/submit`)}>{t('buttons.submit')}</SecondaryButton> : null}
+                {can(user, 'MANAGEMENT', 'FINANCE_ACCOUNTANT') && row.status === 'PENDING_APPROVAL' ? <SecondaryButton icon={Check} type="button" onClick={() => run(`/procurement/${row.id}/approve`)}>{t('buttons.approve')}</SecondaryButton> : null}
+                {can(user, 'FINANCE_ACCOUNTANT') && row.status === 'APPROVED' ? <SecondaryButton icon={Wallet} type="button" onClick={() => run(`/procurement/${row.id}/pay`)}>{t('buttons.pay')}</SecondaryButton> : null}
+                {can(user, 'QUALITY_PROCUREMENT_ENGINEER') && row.status === 'ORDERED' ? <SecondaryButton icon={Package} type="button" onClick={() => run(`/procurement/${row.id}/receive`, { sku, name: stockName, quantity: qty, unit: 'pcs' })}>{t('buttons.receive')}</SecondaryButton> : null}
               </ActionRow>
             ),
           },
@@ -871,9 +875,9 @@ export function ProcurementPage({ user }: { user: User }) {
             header: t('buttons.submit'),
             render: (row) => (
               <ActionRow>
-                {(user.role === 'QUALITY_PROCUREMENT_ENGINEER' || user.role === 'FINANCE_ACCOUNTANT') && row.status === 'DRAFT' ? <SecondaryButton icon={Send} type="button" onClick={() => run(`/expenses/${row.id}/submit`)}>{t('buttons.submit')}</SecondaryButton> : null}
-                {(user.role === 'MANAGEMENT' || user.role === 'FINANCE_ACCOUNTANT') && row.status === 'PENDING_APPROVAL' ? <SecondaryButton icon={Check} type="button" onClick={() => run(`/expenses/${row.id}/approve`)}>{t('buttons.approve')}</SecondaryButton> : null}
-                {user.role === 'FINANCE_ACCOUNTANT' && row.status === 'APPROVED' ? <SecondaryButton icon={Wallet} type="button" onClick={() => run(`/expenses/${row.id}/pay`)}>{t('buttons.pay')}</SecondaryButton> : null}
+                {can(user, 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT') && row.status === 'DRAFT' ? <SecondaryButton icon={Send} type="button" onClick={() => run(`/expenses/${row.id}/submit`)}>{t('buttons.submit')}</SecondaryButton> : null}
+                {can(user, 'MANAGEMENT', 'FINANCE_ACCOUNTANT') && row.status === 'PENDING_APPROVAL' ? <SecondaryButton icon={Check} type="button" onClick={() => run(`/expenses/${row.id}/approve`)}>{t('buttons.approve')}</SecondaryButton> : null}
+                {can(user, 'FINANCE_ACCOUNTANT') && row.status === 'APPROVED' ? <SecondaryButton icon={Wallet} type="button" onClick={() => run(`/expenses/${row.id}/pay`)}>{t('buttons.pay')}</SecondaryButton> : null}
               </ActionRow>
             ),
           },
@@ -891,7 +895,7 @@ export function ProcurementPage({ user }: { user: User }) {
           {
             header: t('buttons.receive'),
             render: (row) =>
-              user.role === 'QUALITY_PROCUREMENT_ENGINEER' ? (
+              can(user, 'QUALITY_PROCUREMENT_ENGINEER') ? (
                 <ActionRow>
                   <SecondaryButton icon={Plus} type="button" onClick={() => run(`/stock/${row.id}/move`, { direction: 'IN', quantity: '1' })}>{t('buttons.receiveOne')}</SecondaryButton>
                   <SecondaryButton icon={Package} type="button" onClick={() => run(`/stock/${row.id}/move`, { direction: 'OUT', quantity: '1' })}>{t('buttons.issueOne')}</SecondaryButton>
@@ -936,7 +940,7 @@ export function QualityPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={ClipboardCheck} title={t('pages.qualityChecks')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'QUALITY_PROCUREMENT_ENGINEER' ? (
+      {can(user, 'QUALITY_PROCUREMENT_ENGINEER') ? (
         <Card title={t('pages.createCheck')} icon={Plus}>
           <form onSubmit={create} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
@@ -959,7 +963,7 @@ export function QualityPage({ user }: { user: User }) {
           {
             header: t('buttons.pass'),
             render: (row) =>
-              user.role === 'QUALITY_PROCUREMENT_ENGINEER' && row.status === 'PENDING' ? (
+              can(user, 'QUALITY_PROCUREMENT_ENGINEER') && row.status === 'PENDING' ? (
                 <ActionRow>
                   <SecondaryButton icon={Check} type="button" onClick={() => decide(row.id, 'PASSED')}>{t('buttons.pass')}</SecondaryButton>
                   <DangerButton icon={X} type="button" onClick={() => decide(row.id, 'FAILED')}>{t('buttons.fail')}</DangerButton>
@@ -999,7 +1003,7 @@ export function FinancePage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={Wallet} title={t('pages.finance')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'FINANCE_ACCOUNTANT' ? (
+      {can(user, 'FINANCE_ACCOUNTANT') ? (
         <Card title={t('pages.postTransaction')} icon={Plus}>
           <form onSubmit={post} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <Field label={t('common.amount')} value={amount} onChange={setAmount} />
@@ -1018,7 +1022,7 @@ export function FinancePage({ user }: { user: User }) {
           {
             header: t('buttons.reverse'),
             render: (row) =>
-              user.role === 'FINANCE_ACCOUNTANT' && row.kind !== 'REVERSAL' ? (
+              can(user, 'FINANCE_ACCOUNTANT') && row.kind !== 'REVERSAL' ? (
                 <SecondaryButton icon={X} type="button" onClick={() => reverse(row.id)}>{t('buttons.reverse')}</SecondaryButton>
               ) : (
                 '—'
@@ -1061,7 +1065,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={Boxes} title={t('pages.changeOrders')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'MANAGEMENT' ? (
+      {can(user, 'MANAGEMENT') ? (
         <Card title={t('pages.createChangeOrder')} icon={Plus}>
           <form onSubmit={create} className="grid gap-3 md:grid-cols-3">
             <SelectField label={t('pages.contracts')} value={contractId} onChange={setContractId}>
@@ -1086,7 +1090,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
             header: t('buttons.send'),
             render: (row) => (
               <ActionRow>
-                {user.role === 'MANAGEMENT' && row.status === 'DRAFT' ? <SecondaryButton icon={Send} type="button" onClick={() => act(`/change-orders/${row.id}/send`)}>{t('buttons.send')}</SecondaryButton> : null}
+                {can(user, 'MANAGEMENT') && row.status === 'DRAFT' ? <SecondaryButton icon={Send} type="button" onClick={() => act(`/change-orders/${row.id}/send`)}>{t('buttons.send')}</SecondaryButton> : null}
                 {user.role === 'CLIENT' && row.status === 'PENDING_CLIENT' ? (
                   <>
                     <SecondaryButton icon={Check} type="button" onClick={() => act(`/change-orders/${row.id}/client-response`, { decision: 'APPROVED' })}>{t('buttons.approve')}</SecondaryButton>
@@ -1123,7 +1127,7 @@ export function HandoverPage({ user }: { user: User }) {
     <div className="space-y-5">
       <PageHeader icon={Package} title={t('pages.handover')} help={t('app.tagline')} />
       <ErrorBanner message={error} />
-      {user.role === 'MANAGEMENT' ? (
+      {can(user, 'MANAGEMENT') ? (
         <Card title={t('pages.startHandover')} icon={Plus}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
@@ -1147,13 +1151,13 @@ export function HandoverPage({ user }: { user: User }) {
             header: t('buttons.approve'),
             render: (row) => (
               <ActionRow>
-                {(user.role === 'MANAGEMENT' || user.role === 'QUALITY_PROCUREMENT_ENGINEER') && row.status === 'PENDING_INTERNAL_REVIEW' ? (
+                {can(user, 'MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER') && row.status === 'PENDING_INTERNAL_REVIEW' ? (
                   <SecondaryButton icon={Check} type="button" onClick={() => act(`/handover/${row.id}/internal-pass`)}>{t('buttons.internalPass')}</SecondaryButton>
                 ) : null}
                 {user.role === 'CLIENT' && row.status === 'PENDING_CLIENT_ACCEPTANCE' ? (
                   <SecondaryButton icon={Check} type="button" onClick={() => act(`/handover/${row.id}/client-decision`, { decision: 'ACCEPTED' })}>{t('buttons.accept')}</SecondaryButton>
                 ) : null}
-                {user.role === 'MANAGEMENT' && row.status === 'ACCEPTED' ? (
+                {can(user, 'MANAGEMENT') && row.status === 'ACCEPTED' ? (
                   <SecondaryButton icon={Package} type="button" onClick={() => act(`/handover/${row.id}/complete`)}>{t('buttons.markHandedOver')}</SecondaryButton>
                 ) : null}
               </ActionRow>

@@ -41,7 +41,7 @@ export class QualityService {
     id: string,
     input: { status: 'PASSED' | 'FAILED' | 'REQUIRES_REWORK'; clientVisible?: boolean; notes?: string },
   ) {
-    if (actor.role !== 'QUALITY_PROCUREMENT_ENGINEER') {
+    if (actor.role !== 'QUALITY_PROCUREMENT_ENGINEER' && actor.role !== 'SUPER_ADMIN') {
       throw new DomainError('FORBIDDEN', 'Only Quality & Procurement Engineer runs Quality Control');
     }
     const check = await this.prisma.qualityCheck.findUnique({ where: { id } });

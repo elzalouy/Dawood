@@ -123,7 +123,7 @@ export class ProjectsService {
       if (!allowed.includes(status)) {
         throw new DomainError('WORK_ITEM_GATE', `Worker cannot move ${item.status} to ${status}`);
       }
-    } else if (actor.role === 'MANAGEMENT') {
+    } else if (actor.role === 'MANAGEMENT' || actor.role === 'SUPER_ADMIN') {
       if (status === 'COMPLETED') {
         const passed = await this.prisma.qualityCheck.findFirst({
           where: { workItemId: item.id, status: 'PASSED' },
