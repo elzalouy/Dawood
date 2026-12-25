@@ -33,6 +33,8 @@
     "procurement": "المشتريات",
     "quality": "الجودة",
     "finance": "المالية",
+    "progress": "تقدم العمل",
+    "payments": "المدفوعات",
     "assignedProjects": "المشاريع المسندة",
     "myWorkItems": "بنود عملي",
     "clientPortal": "بوابة العميل"
@@ -91,7 +93,10 @@
     "PENDING_CLIENT": "بانتظار العميل",
     "POSTED": "مرحَّل",
     "REVERSED": "معكوس",
-    "OPEN": "مفتوح"
+    "OPEN": "مفتوح",
+    "INITIAL_PAYMENT": "الدفعة الأولى",
+    "PROGRESS": "دفعة تقدم",
+    "REVERSAL": "عكس الحركة"
   },
   "buttons": {
     "signIn": "تسجيل الدخول",
@@ -222,6 +227,8 @@
     "qualityChecks": "فحوصات الجودة",
     "createCheck": "إنشاء فحص",
     "finance": "المالية",
+    "progress": "تقدم العمل",
+    "payments": "المدفوعات",
     "postTransaction": "ترحيل حركة",
     "changeOrders": "أوامر التغيير",
     "createChangeOrder": "إنشاء أمر تغيير",

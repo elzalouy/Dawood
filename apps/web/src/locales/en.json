@@ -33,6 +33,8 @@
     "procurement": "Procurement",
     "quality": "Quality",
     "finance": "Finance",
+    "progress": "Progress",
+    "payments": "Payments",
     "assignedProjects": "Assigned projects",
     "myWorkItems": "My work items",
     "clientPortal": "Client portal"
@@ -91,7 +93,10 @@
     "PENDING_CLIENT": "Waiting for client",
     "POSTED": "Posted",
     "REVERSED": "Reversed",
-    "OPEN": "Open"
+    "OPEN": "Open",
+    "INITIAL_PAYMENT": "Initial payment",
+    "PROGRESS": "Progress payment",
+    "REVERSAL": "Reversal"
   },
   "buttons": {
     "signIn": "Sign in",
@@ -222,6 +227,8 @@
     "qualityChecks": "Quality checks",
     "createCheck": "Create check",
     "finance": "Finance",
+    "progress": "Progress",
+    "payments": "Payments",
     "postTransaction": "Post transaction",
     "changeOrders": "Change orders",
     "createChangeOrder": "Create change order",
