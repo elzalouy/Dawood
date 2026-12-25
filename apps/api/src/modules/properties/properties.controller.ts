@@ -29,13 +29,13 @@ export class PropertiesController {
   constructor(private readonly properties: PropertiesService) {}
 
   @Get()
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
+  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT', 'CLIENT')
   list(@CurrentUser() user: AuthUserDto) {
     return this.properties.list(user);
   }
 
   @Get(':id')
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
+  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT', 'CLIENT')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.properties.get(user, id);
   }

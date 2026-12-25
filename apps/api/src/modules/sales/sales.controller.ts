@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -9,15 +9,34 @@ class CreateQuotationDto {
   @IsUUID()
   designId!: string;
 
+  @IsOptional()
   @IsString()
-  sellTotal!: string;
+  sellTotal?: string;
 
+  @IsOptional()
   @IsString()
-  internalCost!: string;
+  internalCost?: string;
 
   @IsOptional()
   @IsString()
   currency?: string;
+}
+
+class BoqItemDto {
+  @IsString()
+  description!: string;
+
+  @IsString()
+  quantity!: string;
+
+  @IsString()
+  unit!: string;
+
+  @IsString()
+  unitSell!: string;
+
+  @IsString()
+  unitCost!: string;
 }
 
 class ClientQuotationDto {
@@ -39,6 +58,35 @@ export class SalesController {
   @Roles('MANAGEMENT')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateQuotationDto) {
     return this.sales.create(user, body);
+  }
+
+  @Get(':id')
+  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.sales.get(user, id);
+  }
+
+  @Post(':id/items')
+  @Roles('MANAGEMENT')
+  addItem(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: BoqItemDto) {
+    return this.sales.addItem(user, id, body);
+  }
+
+  @Patch(':id/items/:itemId')
+  @Roles('MANAGEMENT')
+  updateItem(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() body: BoqItemDto,
+  ) {
+    return this.sales.updateItem(user, id, itemId, body);
+  }
+
+  @Delete(':id/items/:itemId')
+  @Roles('MANAGEMENT')
+  deleteItem(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Param('itemId') itemId: string) {
+    return this.sales.deleteItem(user, id, itemId);
   }
 
   @Post(':id/send')

@@ -1,12 +1,35 @@
-import { Controller, Get } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
-import { PrismaService } from '../../prisma/prisma.service';
+import { DocumentsService } from './documents.service';
+
+class UploadMetaDto {
+  @IsString()
+  ownerType!: string;
+
+  @IsUUID()
+  ownerId!: string;
+
+  @IsOptional()
+  @IsUUID()
+  clientId?: string;
+}
 
 @Controller('documents')
 export class DocumentsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly documents: DocumentsService) {}
 
   @Get()
   @Roles(
@@ -18,9 +41,40 @@ export class DocumentsController {
     'CLIENT',
   )
   list(@CurrentUser() user: AuthUserDto) {
-    if (user.role === 'CLIENT') {
-      return this.prisma.document.findMany({ where: { clientId: user.clientId ?? '' } });
-    }
-    return this.prisma.document.findMany({ orderBy: { createdAt: 'desc' } });
+    return this.documents.list(user);
+  }
+
+  @Post()
+  @Roles(
+    'MANAGEMENT',
+    'INTERIOR_DESIGN_ENGINEER',
+    'QUALITY_PROCUREMENT_ENGINEER',
+    'FINANCE_ACCOUNTANT',
+    'CLIENT',
+  )
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  upload(
+    @CurrentUser() user: AuthUserDto,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: UploadMetaDto,
+  ) {
+    return this.documents.upload(user, file, body);
+  }
+
+  @Get(':id/download')
+  @Roles(
+    'SUPER_ADMIN',
+    'MANAGEMENT',
+    'INTERIOR_DESIGN_ENGINEER',
+    'QUALITY_PROCUREMENT_ENGINEER',
+    'FINANCE_ACCOUNTANT',
+    'CLIENT',
+  )
+  async download(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    const { doc, stream } = await this.documents.download(user, id);
+    return new StreamableFile(stream, {
+      type: doc.contentType,
+      disposition: `attachment; filename="${doc.fileName}"`,
+    });
   }
 }

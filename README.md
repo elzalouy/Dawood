@@ -11,6 +11,7 @@ This folder is a local monorepo. It is not deployed to Google Cloud.
 - PostgreSQL 16 in Docker Compose
 - Prisma schema for the 15 bounded contexts
 - Real database counts on the dashboard (no fake numbers)
+- Uploaded file bytes under `storage/uploads`
 
 Lifecycle order in the product:
 
@@ -75,19 +76,23 @@ Change these passwords before any shared or staging use.
 
 ## What works now
 
-These flows write to PostgreSQL and enforce role checks on the API:
+These flows write to PostgreSQL and enforce role checks on the API. The web app has write forms for the same lifecycle.
 
 - Login, JWT, deny by default
 - Lead, customer, property, site inspection, design, Client Approval, quotation
+- BOQ line add, edit, and delete on a draft quotation. Totals recalculate. Send needs at least one line
 - Contract: draft from accepted quotation, prepare, submit, Management approve, sign, Finance initial payment, `READY_FOR_EXECUTION`
 - Project open only after `READY_FOR_EXECUTION`
 - Work items, worker assignment, worker status updates on assigned items
 - Daily reports
 - Procurement create / submit / approve / pay / receive, with creator cannot approve or pay
+- Expense records: create, submit, approve, pay. Creator cannot approve or pay
+- Stock items and IN/OUT movements. Quantity cannot go below zero
 - Quality checks: pass / fail / rework. Worker cannot set `PASSED`
 - Finance post and reversal. Posted rows cannot be edited (`PATCH` is denied)
 - Change orders: Management creates and sends. Client responds
 - Final Handover: internal review, Client acceptance, `HANDED_OVER`
+- Documents: upload PDF, JPEG, PNG, or plain text up to 5 MB. Bytes are stored on disk and can be downloaded
 - Client portal summary filtered by `clientId`. Client B cannot read Client A records by id
 
 ## Useful commands
@@ -106,12 +111,9 @@ docker compose down
 
 ## What is not done yet
 
-- File upload bytes (Documents stores metadata only)
 - Email delivery
 - Arabic UI
-- Full BOQ line-item editor in the UI
 - Staging or production deploy
 - Google Cloud resources
 
 The API denies by default. Hidden buttons in the UI are not the security control.
-The web app lists live records. Most write actions are done through the API.

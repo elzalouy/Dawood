@@ -11,3 +11,4 @@ apps/api/dist
 packages/*/dist
 .turbo
 *.tsbuildinfo
+storage

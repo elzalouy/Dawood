@@ -1,6 +1,24 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, getToken, setToken } from './api';
+import {
+  ChangeOrdersPage,
+  ContractsPage,
+  DailyReportsPage,
+  DesignsPage,
+  DocumentsPage,
+  FinancePage,
+  HandoverPage,
+  InspectionsPage,
+  LeadsPage,
+  ProcurementPage,
+  ProjectsPage,
+  PropertiesPage,
+  QualityPage,
+  QuotationsPage,
+  SimpleListPage,
+  WorkItemsPage,
+} from './LifecyclePages';
 
 type Role =
   | 'SUPER_ADMIN'
@@ -129,23 +147,24 @@ function Shell({ user, onLogout }: { user: AuthUserDto; onLogout: () => void }) 
       <main className="p-8">
         <Routes>
           <Route path="/" element={<DashboardPage user={user} />} />
-          <Route path="/leads" element={<ListPage title="Leads" path="/leads" />} />
-          <Route path="/customers" element={<ListPage title="Customers" path="/customers" />} />
-          <Route path="/properties" element={<ListPage title="Properties" path="/properties" />} />
-          <Route path="/inspections" element={<ListPage title="Site inspections" path="/site-inspections" />} />
-          <Route path="/designs" element={<ListPage title="Designs" path="/designs" />} />
-          <Route path="/quotations" element={<ListPage title="Quotations" path="/quotations" />} />
-          <Route path="/contracts" element={<ListPage title="Contracts" path="/contracts" />} />
-          <Route path="/projects" element={<ListPage title="Projects" path="/projects" />} />
-          <Route path="/work-items" element={<ListPage title="Work items" path="/work-items" />} />
-          <Route path="/daily-reports" element={<ListPage title="Daily reports" path="/daily-reports" />} />
-          <Route path="/workforce" element={<ListPage title="Workforce" path="/workforce" />} />
-          <Route path="/procurement" element={<ListPage title="Procurement" path="/procurement" />} />
-          <Route path="/quality" element={<ListPage title="Quality checks" path="/quality-checks" />} />
-          <Route path="/finance" element={<ListPage title="Finance transactions" path="/finance/transactions" />} />
-          <Route path="/change-orders" element={<ListPage title="Change orders" path="/change-orders" />} />
-          <Route path="/handover" element={<ListPage title="Handover" path="/handover" />} />
-          <Route path="/users" element={<ListPage title="Users" path="/users" />} />
+          <Route path="/leads" element={<LeadsPage user={user} />} />
+          <Route path="/customers" element={<SimpleListPage title="Customers" path="/customers" />} />
+          <Route path="/properties" element={<PropertiesPage user={user} />} />
+          <Route path="/inspections" element={<InspectionsPage user={user} />} />
+          <Route path="/designs" element={<DesignsPage user={user} />} />
+          <Route path="/quotations" element={<QuotationsPage user={user} />} />
+          <Route path="/contracts" element={<ContractsPage user={user} />} />
+          <Route path="/projects" element={<ProjectsPage user={user} />} />
+          <Route path="/work-items" element={<WorkItemsPage user={user} />} />
+          <Route path="/daily-reports" element={<DailyReportsPage user={user} />} />
+          <Route path="/workforce" element={<SimpleListPage title="Workforce" path="/workforce" />} />
+          <Route path="/procurement" element={<ProcurementPage user={user} />} />
+          <Route path="/quality" element={<QualityPage user={user} />} />
+          <Route path="/finance" element={<FinancePage user={user} />} />
+          <Route path="/change-orders" element={<ChangeOrdersPage user={user} />} />
+          <Route path="/handover" element={<HandoverPage user={user} />} />
+          <Route path="/documents" element={<DocumentsPage user={user} />} />
+          <Route path="/users" element={<SimpleListPage title="Users" path="/users" />} />
           <Route path="/portal" element={<PortalPage />} />
         </Routes>
       </main>
@@ -163,6 +182,7 @@ function navFor(role: Role) {
       { to: '/contracts', label: 'Contracts' },
       { to: '/change-orders', label: 'Change orders' },
       { to: '/handover', label: 'Handover' },
+      { to: '/documents', label: 'Documents' },
     ];
   }
   const links = [{ to: '/', label: 'Dashboard' }];
@@ -182,10 +202,17 @@ function navFor(role: Role) {
       { to: '/workforce', label: 'Workforce' },
       { to: '/change-orders', label: 'Change orders' },
       { to: '/handover', label: 'Handover' },
+      { to: '/procurement', label: 'Procurement' },
+      { to: '/documents', label: 'Documents' },
     );
   }
   if (role === 'INTERIOR_DESIGN_ENGINEER') {
-    links.push({ to: '/properties', label: 'Properties' }, { to: '/inspections', label: 'Inspections' }, { to: '/designs', label: 'Designs' });
+    links.push(
+      { to: '/properties', label: 'Properties' },
+      { to: '/inspections', label: 'Inspections' },
+      { to: '/designs', label: 'Designs' },
+      { to: '/documents', label: 'Documents' },
+    );
   }
   if (role === 'QUALITY_PROCUREMENT_ENGINEER') {
     links.push(
@@ -193,6 +220,7 @@ function navFor(role: Role) {
       { to: '/procurement', label: 'Procurement' },
       { to: '/quality', label: 'Quality' },
       { to: '/handover', label: 'Handover' },
+      { to: '/documents', label: 'Documents' },
     );
   }
   if (role === 'EXECUTION_TEAM_WORKER') {
@@ -210,6 +238,7 @@ function navFor(role: Role) {
       { to: '/finance', label: 'Finance' },
       { to: '/procurement', label: 'Procurement' },
       { to: '/change-orders', label: 'Change orders' },
+      { to: '/documents', label: 'Documents' },
     );
   }
   return links;
@@ -244,29 +273,6 @@ function DashboardPage({ user }: { user: AuthUserDto }) {
       ) : (
         <p>Loading counts…</p>
       )}
-    </div>
-  );
-}
-
-function ListPage({ title, path }: { title: string; path: string }) {
-  const [rows, setRows] = useState<unknown[] | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    api<unknown[]>(path)
-      .then(setRows)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'));
-  }, [path]);
-
-  return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      {error ? <p className="text-red-700">{error}</p> : null}
-      {!rows ? <p>Loading…</p> : null}
-      {rows && rows.length === 0 ? <p className="text-stone-600">No records in the database yet.</p> : null}
-      {rows && rows.length > 0 ? (
-        <pre className="bg-white rounded-xl p-4 overflow-auto text-sm shadow-sm">{JSON.stringify(rows, null, 2)}</pre>
-      ) : null}
     </div>
   );
 }
