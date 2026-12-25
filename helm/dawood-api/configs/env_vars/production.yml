@@ -1,0 +1,14 @@
+# Non-secret env only. DATABASE_URL and JWT_SECRET come from a cluster Secret.
+# Production is prepared only. Do not deploy.
+- name: "NODE_ENV"
+  value: "production"
+- name: "API_PORT"
+  value: "3000"
+- name: "WEB_ORIGIN"
+  value: "https://dawood.example.invalid"
+- name: "JWT_EXPIRES_IN"
+  value: "8h"
+- name: "VAT_RATE"
+  value: "0.14"
+- name: "DEFAULT_CURRENCY"
+  value: "EGP"

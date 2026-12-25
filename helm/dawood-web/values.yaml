@@ -1,0 +1,63 @@
+# Structure copied from /Volumes/Work/Lebara/lebara-charts/customer-channels/lebara-frontend
+# Image names and hosts are TEMPORARY placeholders.
+env: staging
+pvc:
+  create: false
+  storage_class: nfs
+  volumes_list: []
+config_maps:
+  create: false
+  configs_list: []
+deployment:
+  create_deployment: true
+  name: staging-dawood-web
+  deployment_type: Deployment
+  image: replace-me/dawood-web
+  tag: staging
+  replicas: 1
+  pull_policy: Always
+  history_limit: 3
+  restart_policy: Always
+  set_requests: true
+  cpu_requests: 100m
+  memory_requests: 112Mi
+  set_limits: true
+  cpu_limits: 250m
+  memory_limits: 250Mi
+  use_command: false
+  command: /bin/sh
+  use_args: false
+  command_args:
+    - -c
+    - nginx -g "daemon off;"
+  create_service: true
+  service_type: ClusterIP
+  ports_list:
+    - TCP|80|80
+  use_secret: true
+  secret_list:
+    - docker-secret
+  mount_volumes: false
+  volumes_list: []
+  mount_configs: false
+  configs_list: []
+  load_env: false
+  extra_env:
+    - name: API_UPSTREAM
+      value: http://staging-dawood-api
+  use_probes: true
+  probe_type: TCP
+  probe_port: 80
+  probe_path: /
+  probe_scheme: HTTP
+  probe_command: ls -la
+  probe_interval: 10
+  fail_count: 6
+  success_count: 3
+  startup_fail_count: 30
+  start_delay: 10
+  probe_timeout: 3
+ingress:
+  enabled: false
+  className: nginx
+  port: 80

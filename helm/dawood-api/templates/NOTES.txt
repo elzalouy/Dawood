@@ -1,0 +1,2 @@
+Dawood API chart. Secrets stay in a Kubernetes Secret named by deployment.app_secret_name.
+Do not put DATABASE_URL or JWT_SECRET in git.

@@ -1,0 +1,44 @@
+# Deployment jobs are prepared and must not run.
+# `if: false` keeps every deploy job skipped, including workflow_dispatch.
+# Staging on GCP project sarjy-511314 still needs cost approval and user credentials.
+# Production stays undeployed.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: staging or production
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+jobs:
+  deploy-staging:
+    name: Deploy staging
+    if: false
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Blocked
+        run: |
+          echo "Staging deploy is prepared but disabled."
+          echo "Needs: GitHub secrets, GCP auth, Artifact Registry, GKE, and cost approval."
+          echo "See DEPLOYMENT.md and CI_CD.md."
+          exit 1
+
+  deploy-production:
+    name: Deploy production
+    if: false
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Blocked
+        run: |
+          echo "Production is prepared only. Do not deploy."
+          exit 1

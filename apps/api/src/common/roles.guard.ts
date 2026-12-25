@@ -24,6 +24,9 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException({ code: 'MISSING_PERMISSION', message: 'No role is allowed on this route' });
     }
     const user = context.switchToHttp().getRequest().user as { role?: Role } | undefined;
+    if (user?.role === 'SUPER_ADMIN') {
+      return true;
+    }
     if (!user?.role || !required.includes(user.role)) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Role is not allowed' });
     }

@@ -3,10 +3,34 @@
 :root {
   font-family: "Segoe UI", system-ui, sans-serif;
   color: #1c1917;
-  background: #f5f0e8;
+  background: #f6f1e8;
+  --staff-bg: #f6f1e8;
+  --staff-card: #fffcf7;
+  --staff-ink: #1c1917;
+  --staff-muted: #6b6560;
+  --staff-line: #e4d9c8;
+  --staff-sand: #e8dcc8;
+  --staff-charcoal: #292524;
+  --staff-sidebar: #24211e;
+}
+
+html[lang="ar"] {
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+}
+
+.staff-app {
+  background: var(--staff-bg);
+  color: var(--staff-ink);
+}
+
+.staff-app input,
+.staff-app select,
+.staff-app textarea {
+  background: #fff;
+  color: var(--staff-ink);
 }
