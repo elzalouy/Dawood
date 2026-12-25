@@ -1,0 +1,45 @@
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { IsOptional, IsString, IsUUID } from 'class-validator';
+import { AuthUserDto } from '@dawood/contracts';
+import { CurrentUser } from '../../common/current-user.decorator';
+import { Roles } from '../../common/roles.decorator';
+import { FinanceService } from './finance.service';
+
+class PostTxnDto {
+  @IsString()
+  kind!: string;
+
+  @IsString()
+  amount!: string;
+
+  @IsOptional()
+  @IsUUID()
+  clientId?: string;
+
+  @IsOptional()
+  @IsString()
+  memo?: string;
+}
+
+@Controller('finance/transactions')
+export class FinanceController {
+  constructor(private readonly finance: FinanceService) {}
+
+  @Get()
+  @Roles('FINANCE_ACCOUNTANT', 'MANAGEMENT', 'CLIENT')
+  list(@CurrentUser() user: AuthUserDto) {
+    return this.finance.list(user);
+  }
+
+  @Post()
+  @Roles('FINANCE_ACCOUNTANT')
+  post(@CurrentUser() user: AuthUserDto, @Body() body: PostTxnDto) {
+    return this.finance.post(user, body);
+  }
+
+  @Post(':id/reverse')
+  @Roles('FINANCE_ACCOUNTANT')
+  reverse(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.finance.reverse(user, id);
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "dawood",
+  "private": true,
+  "packageManager": "pnpm@10.15.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild",
+      "@parcel/watcher"
+    ]
+  },
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:generate": "prisma generate --schema prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
+    "db:seed": "pnpm --filter @dawood/api prisma:seed",
+    "dev": "pnpm --parallel --filter @dawood/api --filter @dawood/web dev",
+    "dev:api": "pnpm --filter @dawood/api dev",
+    "dev:web": "pnpm --filter @dawood/web dev",
+    "build": "pnpm --filter @dawood/shared-kernel build && pnpm --filter @dawood/contracts build && pnpm --filter @dawood/api build && pnpm --filter @dawood/web build",
+    "test:api": "pnpm --filter @dawood/api test"
+  },
+  "devDependencies": {
+    "@prisma/client": "6.19.3",
+    "prisma": "6.19.3"
+  }
+}
