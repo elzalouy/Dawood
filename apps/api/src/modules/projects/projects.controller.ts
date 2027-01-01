@@ -20,6 +20,19 @@ class CreateWorkItemDto {
 
   @IsString()
   title!: string;
+
+  @IsOptional()
+  @IsIn(['GENERAL', 'ELECTRICAL', 'PLUMBING', 'CONCEALMENT', 'FINISHING'])
+  category?: 'GENERAL' | 'ELECTRICAL' | 'PLUMBING' | 'CONCEALMENT' | 'FINISHING';
+}
+
+class CreateMaintenanceDto {
+  @IsString()
+  title!: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }
 
 class AssignWorkItemDto {
@@ -101,8 +114,8 @@ export class ProjectsController {
 
   @Post('projects')
   @Roles('MANAGEMENT')
-  create(@Body() body: CreateProjectDto) {
-    return this.projects.create(body.contractId, body.name);
+  create(@CurrentUser() user: AuthUserDto, @Body() body: CreateProjectDto) {
+    return this.projects.create(user, body.contractId, body.name);
   }
 
   @Patch('projects/:id')
@@ -125,8 +138,48 @@ export class ProjectsController {
 
   @Post('work-items')
   @Roles('MANAGEMENT')
-  createWorkItem(@Body() body: CreateWorkItemDto) {
-    return this.projects.createWorkItem(body);
+  createWorkItem(@CurrentUser() user: AuthUserDto, @Body() body: CreateWorkItemDto) {
+    return this.projects.createWorkItem(user, body);
+  }
+
+  @Get('defects')
+  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'EXECUTION_TEAM_WORKER', 'CLIENT')
+  defects(@CurrentUser() user: AuthUserDto) {
+    return this.projects.listDefects(user);
+  }
+
+  @Get('corrective-tasks')
+  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'EXECUTION_TEAM_WORKER', 'CLIENT')
+  correctiveTasks(@CurrentUser() user: AuthUserDto) {
+    return this.projects.listCorrectiveTasks(user);
+  }
+
+  @Post('corrective-tasks/:id/complete')
+  @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER')
+  completeCorrectiveTask(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.projects.completeCorrectiveTask(user, id);
+  }
+
+  @Get('warranties')
+  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
+  warranties(@CurrentUser() user: AuthUserDto) {
+    return this.projects.listWarranties(user);
+  }
+
+  @Post('warranties/:id/maintenance')
+  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER')
+  createMaintenance(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Body() body: CreateMaintenanceDto,
+  ) {
+    return this.projects.createMaintenance(user, id, body);
+  }
+
+  @Post('maintenance/:id/complete')
+  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER')
+  completeMaintenance(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.projects.completeMaintenance(user, id);
   }
 
   @Patch('work-items/:id')
@@ -137,8 +190,8 @@ export class ProjectsController {
 
   @Post('work-items/:id/assign')
   @Roles('MANAGEMENT')
-  assign(@Param('id') id: string, @Body() body: AssignWorkItemDto) {
-    return this.projects.assignWorkItem(id, body.userId);
+  assign(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: AssignWorkItemDto) {
+    return this.projects.assignWorkItem(user, id, body.userId);
   }
 
   @Post('work-items/:id/status')
@@ -177,8 +230,8 @@ export class ProjectsController {
 
   @Post('handover')
   @Roles('MANAGEMENT')
-  startHandover(@Body() body: StartHandoverDto) {
-    return this.projects.startHandover(body.projectId);
+  startHandover(@CurrentUser() user: AuthUserDto, @Body() body: StartHandoverDto) {
+    return this.projects.startHandover(user, body.projectId);
   }
 
   @Patch('handover/:id')

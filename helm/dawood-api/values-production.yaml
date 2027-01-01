@@ -9,6 +9,8 @@ pvc:
 config_maps:
   create: false
   configs_list: []
+migrate:
+  create: true
 deployment:
   create_deployment: true
   name: dawood-api

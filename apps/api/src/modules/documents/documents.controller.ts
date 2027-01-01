@@ -26,12 +26,20 @@ class UploadMetaDto {
   @IsOptional()
   @IsUUID()
   clientId?: string;
+
+  @IsOptional()
+  @IsString()
+  visibility?: string;
 }
 
 class UpdateDocumentDto {
   @IsOptional()
   @IsString()
   fileName?: string;
+
+  @IsOptional()
+  @IsString()
+  visibility?: string;
 }
 
 @Controller('documents')
@@ -90,9 +98,10 @@ export class DocumentsController {
   )
   async download(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     const { doc, stream } = await this.documents.download(user, id);
+    const safeName = doc.fileName.replace(/["\r\n]/g, '_');
     return new StreamableFile(stream, {
       type: doc.contentType,
-      disposition: `attachment; filename="${doc.fileName}"`,
+      disposition: `attachment; filename="${safeName}"`,
     });
   }
 }

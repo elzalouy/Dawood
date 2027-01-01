@@ -3,6 +3,7 @@ import { AuthUserDto } from '@dawood/contracts';
 import { DomainError, Money } from '@dawood/shared-kernel';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { companyIdOf } from '../../common/tenant';
 
 @Injectable()
 export class WorkforceService {
@@ -10,6 +11,7 @@ export class WorkforceService {
 
   async list(actor: AuthUserDto) {
     const workers = await this.prisma.worker.findMany({
+      where: { companyId: companyIdOf(actor) },
       orderBy: { fullName: 'asc' },
       include: { assignments: true },
     });
@@ -30,9 +32,15 @@ export class WorkforceService {
     });
   }
 
-  async create(input: { fullName: string; trade?: string; userId?: string; salaryAmount?: string }) {
+  async create(
+    actor: AuthUserDto,
+    input: { fullName: string; trade?: string; userId?: string; salaryAmount?: string },
+  ) {
+    const companyId = companyIdOf(actor);
     if (input.userId) {
-      const user = await this.prisma.user.findUnique({ where: { id: input.userId } });
+      const user = await this.prisma.user.findFirst({
+        where: { id: input.userId, companyId },
+      });
       if (!user || user.role !== 'EXECUTION_TEAM_WORKER') {
         throw new DomainError('WORKFORCE_GATE', 'Worker user must have Execution Team / Worker role');
       }
@@ -40,6 +48,7 @@ export class WorkforceService {
     const salary = input.salaryAmount ? Money.from(input.salaryAmount, 'EGP') : null;
     return this.prisma.worker.create({
       data: {
+        companyId,
         fullName: input.fullName,
         trade: input.trade,
         userId: input.userId,
@@ -56,7 +65,9 @@ export class WorkforceService {
     if (actor.role === 'CLIENT') {
       throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
     }
-    const worker = await this.prisma.worker.findUnique({ where: { id } });
+    const worker = await this.prisma.worker.findFirst({
+      where: { id, companyId: companyIdOf(actor) },
+    });
     if (!worker) throw new DomainError('WORKER_NOT_FOUND', 'Worker not found');
     const salary =
       input.salaryAmount === undefined
@@ -74,15 +85,16 @@ export class WorkforceService {
     });
   }
 
-  async assign(workerId: string, projectId: string) {
-    const worker = await this.prisma.worker.findUnique({ where: { id: workerId } });
+  async assign(actor: AuthUserDto, workerId: string, projectId: string) {
+    const companyId = companyIdOf(actor);
+    const worker = await this.prisma.worker.findFirst({ where: { id: workerId, companyId } });
     if (!worker) throw new DomainError('WORKER_NOT_FOUND', 'Worker not found');
-    const project = await this.prisma.project.findUnique({ where: { id: projectId } });
+    const project = await this.prisma.project.findFirst({ where: { id: projectId, companyId } });
     if (!project) throw new DomainError('PROJECT_NOT_FOUND', 'Project not found');
     return this.prisma.workerAssignment.upsert({
       where: { workerId_projectId: { workerId, projectId } },
       update: {},
-      create: { workerId, projectId },
+      create: { companyId, workerId, projectId },
     });
   }
 }

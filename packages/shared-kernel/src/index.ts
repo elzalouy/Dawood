@@ -31,6 +31,30 @@ export class Money {
     return Money.from(addDecimal(this.amount, other.amount), this.currency);
   }
 
+  subtract(other: Money): Money {
+    this.assertSameCurrency(other);
+    return Money.from(addDecimal(this.amount, negateDecimal(other.amount)), this.currency);
+  }
+
+  mulRate(rate: string): Money {
+    if (!/^-?\d+(\.\d{1,4})?$/.test(rate)) {
+      throw new DomainError('INVALID_MONEY', 'Rate must be a decimal string with up to 4 places');
+    }
+    return Money.from(mulDecimal(this.amount, normalizeDecimal(rate)), this.currency);
+  }
+
+  cmp(other: Money): number {
+    this.assertSameCurrency(other);
+    const left = toUnits(this.amount);
+    const right = toUnits(other.amount);
+    if (left === right) return 0;
+    return left > right ? 1 : -1;
+  }
+
+  isPositive(): boolean {
+    return toUnits(this.amount) > 0n;
+  }
+
   toJSON(): { amount: string; currency: string } {
     return { amount: this.amount, currency: this.currency };
   }
@@ -51,22 +75,39 @@ function normalizeDecimal(value: string): string {
   return negative && normalized !== '0.0000' ? `-${normalized}` : normalized;
 }
 
-function addDecimal(a: string, b: string): string {
+function toUnits(v: string): bigint {
   const scale = 4;
-  const toUnits = (v: string) => {
-    const n = Money.from(v).amount;
-    const negative = n.startsWith('-');
-    const raw = negative ? n.slice(1) : n;
-    const [w, f] = raw.split('.');
-    const units = BigInt(w) * 10n ** BigInt(scale) + BigInt(f);
-    return negative ? -units : units;
-  };
-  const sum = toUnits(a) + toUnits(b);
-  const negative = sum < 0n;
-  const abs = negative ? -sum : sum;
+  const n = Money.from(v).amount;
+  const negative = n.startsWith('-');
+  const raw = negative ? n.slice(1) : n;
+  const [w, f] = raw.split('.');
+  const units = BigInt(w) * 10n ** BigInt(scale) + BigInt(f);
+  return negative ? -units : units;
+}
+
+function fromUnits(units: bigint): string {
+  const scale = 4;
+  const negative = units < 0n;
+  const abs = negative ? -units : units;
   const whole = abs / 10n ** BigInt(scale);
   const frac = (abs % 10n ** BigInt(scale)).toString().padStart(scale, '0');
   return `${negative ? '-' : ''}${whole.toString()}.${frac}`;
+}
+
+function addDecimal(a: string, b: string): string {
+  return fromUnits(toUnits(a) + toUnits(b));
+}
+
+function negateDecimal(value: string): string {
+  return fromUnits(-toUnits(value));
+}
+
+function mulDecimal(amount: string, rate: string): string {
+  const product = toUnits(amount) * toUnits(rate);
+  const scale = 10n ** 4n;
+  const half = scale / 2n;
+  const rounded = product >= 0n ? (product + half) / scale : (product - half) / scale;
+  return fromUnits(rounded);
 }
 
 export type Clock = {

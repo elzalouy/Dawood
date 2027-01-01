@@ -12,6 +12,7 @@ import {
   Building2,
   ClipboardCheck,
   ClipboardList,
+  Bell,
   FileText,
   FolderKanban,
   Hammer,
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 import { api, getToken, setToken } from "./api";
 import ClientPortal from "./client/ClientPortal";
+import { confirmKeys, useConfirm } from "./dialogs";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { tError, useI18n } from "./i18n";
 import {
@@ -41,6 +43,7 @@ import {
   DesignsPage,
   DocumentsPage,
   FinancePage,
+  NotificationsPage,
   HandoverPage,
   InspectionsPage,
   LeadsPage,
@@ -49,6 +52,7 @@ import {
   PropertiesPage,
   QualityPage,
   QuotationsPage,
+  RolesPage,
   SimpleListPage,
   WorkItemsPage,
 } from "./LifecyclePages";
@@ -77,10 +81,14 @@ type AuthUserDto = {
   clientId: string | null;
 };
 
+type Money = { amount: string; currency: string };
+
 type Dashboard = {
   source: string;
   scope: string;
   counts: Record<string, number>;
+  money?: Record<string, Money>;
+  delays?: Record<string, number>;
 };
 
 type NavItem = { to: string; key: string; icon: LucideIcon };
@@ -101,12 +109,37 @@ const COUNT_META: Record<string, { icon: LucideIcon; to?: string }> = {
   dailyReports: { icon: FileText, to: "/daily-reports" },
   changeOrders: { icon: Hammer, to: "/change-orders" },
   handovers: { icon: Package, to: "/handover" },
+  pendingInspection: { icon: ClipboardCheck, to: "/work-items" },
+  failedQuality: { icon: ClipboardCheck, to: "/quality" },
+  pendingClient: { icon: Palette, to: "/designs" },
+  assignedWork: { icon: Hammer, to: "/work-items" },
+  delayedWorkItems: { icon: Hammer, to: "/work-items" },
+  overdueInstallments: { icon: Wallet, to: "/contracts" },
+  openProjects: { icon: FolderKanban, to: "/projects" },
 };
 
 export default function App() {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const [user, setUser] = useState<AuthUserDto | null>(null);
   const [ready, setReady] = useState(false);
+
+  async function logout() {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.signOutTitle",
+        "confirm.signOutBody",
+        "buttons.signOut",
+        true,
+      ))
+    ) {
+      return;
+    }
+    setToken(null);
+    setUser(null);
+  }
 
   useEffect(() => {
     const token = getToken();
@@ -139,21 +172,9 @@ export default function App() {
         element={
           user ? (
             user.role === "CLIENT" ? (
-              <ClientPortal
-                user={user}
-                onLogout={() => {
-                  setToken(null);
-                  setUser(null);
-                }}
-              />
+              <ClientPortal user={user} onLogout={() => void logout()} />
             ) : (
-              <Shell
-                user={user}
-                onLogout={() => {
-                  setToken(null);
-                  setUser(null);
-                }}
-              />
+              <Shell user={user} onLogout={() => void logout()} />
             )
           ) : (
             <Navigate to="/login" />
@@ -166,6 +187,7 @@ export default function App() {
 
 function LoginPage({ onLogin }: { onLogin: (user: AuthUserDto) => void }) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const [email, setEmail] = useState("management@dawood.local");
   const [password, setPassword] = useState("DawoodLocal!2026");
@@ -174,6 +196,17 @@ function LoginPage({ onLogin }: { onLogin: (user: AuthUserDto) => void }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.loginTitle",
+        "confirm.loginBody",
+        "buttons.signIn",
+      ))
+    ) {
+      return;
+    }
     try {
       const result = await api<{ accessToken: string; user: AuthUserDto }>(
         "/auth/login",
@@ -386,7 +419,9 @@ function Shell({
           />
           <Route path="/handover" element={<HandoverPage user={user} />} />
           <Route path="/documents" element={<DocumentsPage user={user} />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/users" element={<SimpleListPage kind="users" user={user} />} />
+          <Route path="/roles" element={<RolesPage />} />
         </Routes>
       </main>
     </div>
@@ -396,10 +431,12 @@ function Shell({
 function navFor(role: Role): NavItem[] {
   const links: NavItem[] = [
     { to: "/", key: "dashboard", icon: LayoutDashboard },
+    { to: "/notifications", key: "notifications", icon: Bell },
   ];
   if (role === "SUPER_ADMIN") {
     links.push(
       { to: "/users", key: "users", icon: ShieldCheck },
+      { to: "/roles", key: "roles", icon: ShieldCheck },
       { to: "/leads", key: "leads", icon: ClipboardList },
       { to: "/customers", key: "customers", icon: Users },
       { to: "/properties", key: "properties", icon: Building2 },
@@ -421,6 +458,7 @@ function navFor(role: Role): NavItem[] {
   }
   if (role === "MANAGEMENT") {
     links.push(
+      { to: "/roles", key: "roles", icon: ShieldCheck },
       { to: "/leads", key: "leads", icon: ClipboardList },
       { to: "/customers", key: "customers", icon: Users },
       { to: "/properties", key: "properties", icon: Building2 },
@@ -502,6 +540,55 @@ function DashboardPage({
         help={t("pages.signedInAs", { name: user.fullName })}
       />
       <ErrorBanner message={error} />
+      {data?.money ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Object.entries(data.money).map(([key, value]) => (
+            <div
+              key={key}
+              className="rounded-2xl border border-[#e4d9c8] bg-[#fffcf7] p-4 shadow-sm"
+            >
+              <div className="text-xs font-semibold uppercase tracking-wide text-[#6b6560]">
+                {t(`money.${key}`)}
+              </div>
+              <div className="mt-3 text-2xl font-semibold text-[#1c1917]">
+                {value.amount} {value.currency}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {data?.delays ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Object.entries(data.delays).map(([key, value]) => {
+            const meta = COUNT_META[key];
+            const Icon = meta?.icon ?? LayoutDashboard;
+            const canOpen = Boolean(meta?.to && allowed.includes(meta.to));
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={!canOpen}
+                onClick={() => {
+                  if (meta?.to && canOpen) navigate(meta.to);
+                }}
+                className="rounded-2xl border border-[#e4d9c8] bg-[#fffcf7] p-4 text-start shadow-sm enabled:hover:border-[#c4b49a] disabled:cursor-default"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-[#6b6560]">
+                    {t(`counts.${key}`)}
+                  </div>
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#e8dcc8] text-[#292524]">
+                    <Icon className="h-4 w-4" aria-hidden />
+                  </span>
+                </div>
+                <div className="mt-3 text-3xl font-semibold text-[#1c1917]">
+                  {value}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {data ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Object.entries(data.counts).map(([key, value]) => {

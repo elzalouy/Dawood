@@ -4,6 +4,7 @@ import { DomainError } from '@dawood/shared-kernel';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
+import { companyIdOf } from '../../common/tenant';
 
 @Controller('portal')
 export class PortalController {
@@ -13,49 +14,75 @@ export class PortalController {
   @Roles('CLIENT')
   async summary(@CurrentUser() user: AuthUserDto) {
     const clientId = this.requireClient(user);
+    const companyId = companyIdOf(user);
     const [customer, properties, designs, quotations, contracts, projects, changeOrders, transactions, handovers, dailyReports] =
       await Promise.all([
-        this.prisma.customer.findUnique({
-          where: { id: clientId },
+        this.prisma.customer.findFirst({
+          where: { id: clientId, companyId },
           select: { id: true, fullName: true, phone: true, email: true },
         }),
         this.prisma.property.findMany({
-          where: { clientId },
+          where: { companyId, clientId },
           select: { id: true, name: true, address: true, city: true, unitLabel: true },
         }),
         this.prisma.designPackage.findMany({
           where: {
+            companyId,
             clientId,
             status: { in: ['PENDING_CLIENT_APPROVAL', 'APPROVED', 'REJECTED', 'REVISION_REQUESTED'] },
           },
           select: { id: true, title: true, status: true, revision: true, summary: true },
         }),
         this.prisma.quotation.findMany({
-          where: { clientId, status: { in: ['SENT', 'ACCEPTED', 'REJECTED'] } },
-          select: { id: true, status: true, sellTotal: true, currency: true, version: true },
+          where: { companyId, clientId, status: { in: ['SENT', 'ACCEPTED', 'REJECTED'] } },
+          select: {
+            id: true,
+            status: true,
+            sellTotal: true,
+            subtotal: true,
+            taxAmount: true,
+            taxRate: true,
+            currency: true,
+            version: true,
+          },
         }),
         this.prisma.contract.findMany({
-          where: { clientId },
-          select: { id: true, status: true, totalAmount: true, currency: true, scopeSummary: true, paymentSchedule: true },
+          where: { companyId, clientId },
+          select: {
+            id: true,
+            status: true,
+            totalAmount: true,
+            currentAmount: true,
+            subtotal: true,
+            taxAmount: true,
+            taxRate: true,
+            currency: true,
+            scopeSummary: true,
+            paymentSchedule: true,
+            installments: {
+              orderBy: { sequence: 'asc' },
+              select: { id: true, sequence: true, label: true, amount: true, paidAmount: true, status: true },
+            },
+          },
         }),
         this.prisma.project.findMany({
-          where: { clientId },
+          where: { companyId, clientId },
           select: { id: true, name: true, status: true },
         }),
         this.prisma.changeOrder.findMany({
-          where: { clientId, clientFacing: true },
+          where: { companyId, clientId, clientFacing: true },
           select: { id: true, title: true, status: true, amountDelta: true, currency: true },
         }),
         this.prisma.financialTransaction.findMany({
-          where: { clientId },
+          where: { companyId, clientId, status: { in: ['POSTED', 'REVERSED'] } },
           select: { id: true, kind: true, status: true, amount: true, currency: true, postedAt: true },
         }),
         this.prisma.handover.findMany({
-          where: { clientId },
+          where: { companyId, clientId },
           select: { id: true, projectId: true, status: true },
         }),
         this.prisma.dailyReport.findMany({
-          where: { clientId },
+          where: { companyId, clientId },
           select: { id: true, projectId: true, reportDate: true, summary: true },
         }),
       ]);
@@ -68,6 +95,9 @@ export class PortalController {
         id: q.id,
         status: q.status,
         version: q.version,
+        subtotal: { amount: q.subtotal.toFixed(4), currency: q.currency },
+        taxRate: q.taxRate.toFixed(4),
+        taxAmount: { amount: q.taxAmount.toFixed(4), currency: q.currency },
         sellTotal: { amount: q.sellTotal.toFixed(4), currency: q.currency },
       })),
       contracts: contracts.map((c) => ({
@@ -75,7 +105,19 @@ export class PortalController {
         status: c.status,
         scopeSummary: c.scopeSummary,
         paymentSchedule: c.paymentSchedule,
+        subtotal: { amount: c.subtotal.toFixed(4), currency: c.currency },
+        taxRate: c.taxRate.toFixed(4),
+        taxAmount: { amount: c.taxAmount.toFixed(4), currency: c.currency },
         totalAmount: { amount: c.totalAmount.toFixed(4), currency: c.currency },
+        currentAmount: { amount: c.currentAmount.toFixed(4), currency: c.currency },
+        installments: c.installments.map((item) => ({
+          id: item.id,
+          sequence: item.sequence,
+          label: item.label,
+          status: item.status,
+          amount: { amount: item.amount.toFixed(4), currency: c.currency },
+          paidAmount: { amount: item.paidAmount.toFixed(4), currency: c.currency },
+        })),
       })),
       projects,
       changeOrders: changeOrders.map((row) => ({
@@ -100,16 +142,31 @@ export class PortalController {
   @Roles('CLIENT')
   async contract(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     const clientId = this.requireClient(user);
-    const row = await this.prisma.contract.findUnique({ where: { id } });
+    const row = await this.prisma.contract.findFirst({
+      where: { id, companyId: companyIdOf(user) },
+    });
     if (!row || row.clientId !== clientId) {
       throw new DomainError('NOT_FOUND', 'Contract not found');
     }
+    const installments = await this.prisma.contractInstallment.findMany({
+      where: { contractId: row.id, companyId: companyIdOf(user) },
+      orderBy: { sequence: 'asc' },
+    });
     return {
       id: row.id,
       status: row.status,
       scopeSummary: row.scopeSummary,
       paymentSchedule: row.paymentSchedule,
       totalAmount: { amount: row.totalAmount.toFixed(4), currency: row.currency },
+      currentAmount: { amount: row.currentAmount.toFixed(4), currency: row.currency },
+      installments: installments.map((item) => ({
+        id: item.id,
+        sequence: item.sequence,
+        label: item.label,
+        status: item.status,
+        amount: { amount: item.amount.toFixed(4), currency: row.currency },
+        paidAmount: { amount: item.paidAmount.toFixed(4), currency: row.currency },
+      })),
     };
   }
 

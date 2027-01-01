@@ -79,6 +79,53 @@ enum WorkItemStatus {
   BLOCKED
 }
 
+enum WorkItemCategory {
+  GENERAL
+  ELECTRICAL
+  PLUMBING
+  CONCEALMENT
+  FINISHING
+}
+
+enum DefectStatus {
+  OPEN
+  CORRECTED
+  CLOSED
+}
+
+enum CorrectiveTaskStatus {
+  OPEN
+  DONE
+}
+
+enum WarrantyStatus {
+  ACTIVE
+  EXPIRED
+}
+
+enum MaintenanceStatus {
+  OPEN
+  DONE
+}
+
+enum GoodsReceiptStatus {
+  PENDING_INSPECTION
+  ACCEPTED
+  REJECTED
+}
+
+enum AmendmentStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum SubstitutionStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
 enum ProcurementStatus {
   DRAFT
   PENDING_APPROVAL
@@ -106,8 +153,173 @@ enum HandoverStatus {
 }
 
 enum FinanceTxnStatus {
+  DRAFT
+  PENDING_APPROVAL
   POSTED
   REVERSED
+}
+
+enum PaymentDueRule {
+  ON_SIGN
+  ON_HANDOVER
+  DAYS_AFTER_SIGN
+}
+
+enum InstallmentStatus {
+  PENDING
+  PARTIAL
+  PAID
+}
+
+enum CustomerPaymentStatus {
+  PENDING_APPROVAL
+  POSTED
+  REJECTED
+}
+
+enum DocumentVisibility {
+  INTERNAL
+  CLIENT
+}
+
+enum DocumentStorageDriver {
+  LOCAL
+  S3
+}
+
+model Company {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  memberships CompanyMembership[]
+  settings    CompanySettings?
+  branding    CompanyBranding?
+  roles       CompanyRole[]
+  permissions CompanyPermission[]
+  approvalPolicies CompanyApprovalPolicy[]
+  users       User[]
+  leads       Lead[]
+  customers   Customer[]
+  properties  Property[]
+  inspections SiteInspection[]
+  designs     DesignPackage[]
+  quotations  Quotation[]
+  boqItems    BoqItem[]
+  quotationPaymentTerms QuotationPaymentTerm[]
+  contracts   Contract[]
+  contractInstallments ContractInstallment[]
+  customerPayments CustomerPayment[]
+  receipts    Receipt[]
+  changeOrders ChangeOrder[]
+  projects    Project[]
+  workItems   WorkItem[]
+  workers     Worker[]
+  assignments WorkerAssignment[]
+  suppliers   Supplier[]
+  purchases   PurchaseRecord[]
+  purchaseLines PurchaseLine[]
+  purchaseAmendments PurchaseAmendment[]
+  goodsReceipts GoodsReceipt[]
+  materialUsages MaterialUsage[]
+  materialSubstitutions MaterialSubstitution[]
+  expenses    ExpenseRecord[]
+  stockItems  StockItem[]
+  stockMoves  StockMovement[]
+  qualityChecks QualityCheck[]
+  qualityChecklistItems QualityChecklistItem[]
+  defects     Defect[]
+  correctiveTasks CorrectiveTask[]
+  warranties  Warranty[]
+  maintenanceRecords MaintenanceRecord[]
+  transactions FinancialTransaction[]
+  invoices    Invoice[]
+  documents   Document[]
+  notifications Notification[]
+  handovers   Handover[]
+  dailyReports DailyReport[]
+  auditLogs   AuditLog[]
+  outboxEvents OutboxEvent[]
+
+  @@map("companies")
+}
+
+model CompanyMembership {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  userId    String   @db.Uuid
+  role      Role
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([companyId, userId])
+  @@index([userId])
+  @@map("company_memberships")
+}
+
+model CompanySettings {
+  companyId       String  @id @db.Uuid
+  defaultCurrency String  @default("EGP")
+  vatRate         String  @default("0.14")
+  language        String  @default("en")
+  measurementUnit String  @default("metric")
+  documentPrefix  String  @default("DW")
+  company         Company @relation(fields: [companyId], references: [id])
+
+  @@map("company_settings")
+}
+
+model CompanyBranding {
+  companyId    String  @id @db.Uuid
+  displayName  String
+  logoUrl      String?
+  primaryColor String  @default("#3f3a36")
+  company      Company @relation(fields: [companyId], references: [id])
+
+  @@map("company_branding")
+}
+
+model CompanyRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  code      String
+  name      String
+  isSystem  Boolean  @default(true)
+  company   Company  @relation(fields: [companyId], references: [id])
+  permissions CompanyPermission[]
+
+  @@unique([companyId, code])
+  @@map("company_roles")
+}
+
+model CompanyPermission {
+  id        String      @id @default(uuid()) @db.Uuid
+  companyId String      @db.Uuid
+  roleId    String      @db.Uuid
+  code      String
+  company   Company     @relation(fields: [companyId], references: [id])
+  role      CompanyRole @relation(fields: [roleId], references: [id])
+
+  @@unique([roleId, code])
+  @@index([companyId])
+  @@map("company_permissions")
+}
+
+model CompanyApprovalPolicy {
+  id                    String  @id @default(uuid()) @db.Uuid
+  companyId             String  @db.Uuid
+  action                String
+  requiredRole          Role
+  segregationOfDuties   Boolean @default(true)
+  company               Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, action])
+  @@map("company_approval_policies")
 }
 
 model User {
@@ -120,27 +332,36 @@ model User {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
-  customer     Customer? @relation(fields: [clientId], references: [id])
+  companyId    String   @db.Uuid
+  customer     Customer? @relation("UserClient", fields: [clientId], references: [id])
+  company      Company   @relation(fields: [companyId], references: [id])
+  memberships  CompanyMembership[]
+  notifications Notification[]
 
   @@index([clientId])
+  @@index([companyId])
   @@map("users")
 }
 
 model AuditLog {
   id         String   @id @default(uuid()) @db.Uuid
+  companyId  String?  @db.Uuid
   actorId    String?  @db.Uuid
   action     String
   resource   String
   resourceId String?
   detail     Json?
   createdAt  DateTime @default(now())
+  company    Company? @relation(fields: [companyId], references: [id])
 
   @@index([createdAt])
+  @@index([companyId])
   @@map("audit_logs")
 }
 
 model OutboxEvent {
   id            String    @id @default(uuid()) @db.Uuid
+  companyId     String?   @db.Uuid
   eventType     String
   aggregateType String
   aggregateId   String    @db.Uuid
@@ -149,13 +370,16 @@ model OutboxEvent {
   publishedAt   DateTime?
   attempts      Int       @default(0)
   lastError     String?
+  company       Company?  @relation(fields: [companyId], references: [id])
 
   @@index([publishedAt])
+  @@index([companyId])
   @@map("outbox_events")
 }
 
 model Lead {
   id            String     @id @default(uuid()) @db.Uuid
+  companyId     String     @db.Uuid
   fullName      String
   phone         String
   email         String?
@@ -167,29 +391,51 @@ model Lead {
   createdById   String     @db.Uuid
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
-  customer      Customer?  @relation(fields: [customerId], references: [id])
+  customer      Customer?  @relation("LeadCustomer", fields: [customerId], references: [id])
+  company       Company    @relation(fields: [companyId], references: [id])
 
   @@index([status])
+  @@index([companyId])
   @@map("leads")
 }
 
 model Customer {
   id          String     @id @default(uuid()) @db.Uuid
+  companyId   String     @db.Uuid
   fullName    String
   phone       String
   email       String?
   notes       String?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
-  users       User[]
-  leads       Lead[]
-  properties  Property[]
+  users                 User[]                 @relation("UserClient")
+  leads                 Lead[]                 @relation("LeadCustomer")
+  properties            Property[]             @relation("PropertyOwner")
+  clientProperties      Property[]             @relation("PropertyClient")
+  clientInspections     SiteInspection[]       @relation("InspectionClient")
+  clientDesigns         DesignPackage[]        @relation("DesignClient")
+  clientQuotations      Quotation[]            @relation("QuotationClient")
+  clientContracts       Contract[]             @relation("ContractClient")
+  clientChangeOrders    ChangeOrder[]          @relation("ChangeOrderClient")
+  clientProjects        Project[]              @relation("ProjectClient")
+  clientWorkItems       WorkItem[]             @relation("WorkItemClient")
+  clientQualityChecks   QualityCheck[]         @relation("QualityClient")
+  clientHandovers       Handover[]             @relation("HandoverClient")
+  clientDailyReports    DailyReport[]          @relation("DailyReportClient")
+  clientInvoices        Invoice[]              @relation("InvoiceClient")
+  clientDocuments       Document[]             @relation("DocumentClient")
+  clientTransactions    FinancialTransaction[] @relation("TransactionClient")
+  clientPurchases       PurchaseRecord[]       @relation("PurchaseClient")
+  clientNotifications   Notification[]         @relation("NotificationClient")
+  company               Company                @relation(fields: [companyId], references: [id])
 
+  @@index([companyId])
   @@map("customers")
 }
 
 model Property {
   id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
   customerId  String   @db.Uuid
   clientId    String   @db.Uuid
   name        String
@@ -198,16 +444,20 @@ model Property {
   unitLabel   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
-  customer    Customer @relation(fields: [customerId], references: [id])
+  customer    Customer @relation("PropertyOwner", fields: [customerId], references: [id])
+  client      Customer @relation("PropertyClient", fields: [clientId], references: [id])
   inspections SiteInspection[]
   designs     DesignPackage[]
+  company     Company  @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("properties")
 }
 
 model SiteInspection {
   id            String           @id @default(uuid()) @db.Uuid
+  companyId     String           @db.Uuid
   propertyId    String           @db.Uuid
   clientId      String           @db.Uuid
   status        InspectionStatus @default(SCHEDULED)
@@ -220,13 +470,17 @@ model SiteInspection {
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   property      Property         @relation(fields: [propertyId], references: [id])
+  client        Customer         @relation("InspectionClient", fields: [clientId], references: [id])
+  company       Company          @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("site_inspections")
 }
 
 model DesignPackage {
   id            String       @id @default(uuid()) @db.Uuid
+  companyId     String       @db.Uuid
   propertyId    String       @db.Uuid
   clientId      String       @db.Uuid
   title         String
@@ -238,19 +492,26 @@ model DesignPackage {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   property      Property     @relation(fields: [propertyId], references: [id])
+  client        Customer     @relation("DesignClient", fields: [clientId], references: [id])
   quotations    Quotation[]
+  company       Company      @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("design_packages")
 }
 
 model Quotation {
   id              String          @id @default(uuid()) @db.Uuid
+  companyId       String          @db.Uuid
   designId        String          @db.Uuid
   clientId        String          @db.Uuid
   version         Int             @default(1)
   status          QuotationStatus @default(DRAFT)
   currency        String          @default("EGP")
+  subtotal        Decimal         @default(0) @db.Decimal(18, 4)
+  taxRate         Decimal         @default(0) @db.Decimal(8, 4)
+  taxAmount       Decimal         @default(0) @db.Decimal(18, 4)
   sellTotal       Decimal         @db.Decimal(18, 4)
   internalCost    Decimal         @db.Decimal(18, 4)
   validityDate    DateTime?
@@ -258,15 +519,20 @@ model Quotation {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
   design          DesignPackage   @relation(fields: [designId], references: [id])
+  client          Customer        @relation("QuotationClient", fields: [clientId], references: [id])
   items           BoqItem[]
+  paymentTerms    QuotationPaymentTerm[]
   contracts       Contract[]
+  company         Company         @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("quotations")
 }
 
 model BoqItem {
   id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @db.Uuid
   quotationId  String    @db.Uuid
   description  String
   quantity     Decimal   @db.Decimal(18, 4)
@@ -274,32 +540,62 @@ model BoqItem {
   unitSell     Decimal   @db.Decimal(18, 4)
   unitCost     Decimal   @db.Decimal(18, 4)
   quotation    Quotation @relation(fields: [quotationId], references: [id])
+  company      Company   @relation(fields: [companyId], references: [id])
 
+  @@index([companyId])
   @@map("boq_items")
+}
+
+model QuotationPaymentTerm {
+  id          String         @id @default(uuid()) @db.Uuid
+  companyId   String         @db.Uuid
+  quotationId String         @db.Uuid
+  sequence    Int
+  label       String
+  percent     Decimal        @db.Decimal(8, 4)
+  dueRule     PaymentDueRule @default(ON_SIGN)
+  dueDays     Int?
+  quotation   Quotation      @relation(fields: [quotationId], references: [id])
+  company     Company        @relation(fields: [companyId], references: [id])
+
+  @@unique([quotationId, sequence])
+  @@index([companyId])
+  @@map("quotation_payment_terms")
 }
 
 model Contract {
   id                 String         @id @default(uuid()) @db.Uuid
+  companyId          String         @db.Uuid
   quotationId        String         @db.Uuid
   clientId           String         @db.Uuid
   status             ContractStatus @default(DRAFT)
   currency           String         @default("EGP")
+  subtotal           Decimal        @default(0) @db.Decimal(18, 4)
+  taxRate            Decimal        @default(0) @db.Decimal(8, 4)
+  taxAmount          Decimal        @default(0) @db.Decimal(18, 4)
   totalAmount        Decimal        @db.Decimal(18, 4)
+  currentAmount      Decimal        @default(0) @db.Decimal(18, 4)
   scopeSummary       String?
   paymentSchedule    String?
   createdById        String         @db.Uuid
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
   quotation          Quotation      @relation(fields: [quotationId], references: [id])
+  client             Customer       @relation("ContractClient", fields: [clientId], references: [id])
   changeOrders       ChangeOrder[]
+  installments       ContractInstallment[]
+  payments           CustomerPayment[]
   projects           Project[]
+  company            Company        @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("contracts")
 }
 
 model ChangeOrder {
   id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @db.Uuid
   contractId    String   @db.Uuid
   clientId      String   @db.Uuid
   title         String
@@ -308,16 +604,22 @@ model ChangeOrder {
   amountDelta   Decimal  @db.Decimal(18, 4)
   clientFacing  Boolean  @default(true)
   createdById   String   @db.Uuid
+  appliedAt     DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   contract      Contract @relation(fields: [contractId], references: [id])
+  client        Customer @relation("ChangeOrderClient", fields: [clientId], references: [id])
+  installments  ContractInstallment[]
+  company       Company  @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("change_orders")
 }
 
 model Project {
   id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
   contractId  String   @db.Uuid
   clientId    String   @db.Uuid
   name        String
@@ -325,33 +627,48 @@ model Project {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   contract    Contract @relation(fields: [contractId], references: [id])
+  client      Customer @relation("ProjectClient", fields: [clientId], references: [id])
   workItems   WorkItem[]
   assignments WorkerAssignment[]
   handovers   Handover[]
   dailyReports DailyReport[]
+  warranties  Warranty[]
+  maintenanceRecords MaintenanceRecord[]
+  materialUsages MaterialUsage[]
+  materialSubstitutions MaterialSubstitution[]
+  company     Company  @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("projects")
 }
 
 model WorkItem {
   id          String         @id @default(uuid()) @db.Uuid
+  companyId   String         @db.Uuid
   projectId   String         @db.Uuid
   clientId    String         @db.Uuid
   title       String
+  category    WorkItemCategory @default(GENERAL)
   status      WorkItemStatus @default(NOT_STARTED)
   assignedTo  String?        @db.Uuid
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   project     Project        @relation(fields: [projectId], references: [id])
+  client      Customer       @relation("WorkItemClient", fields: [clientId], references: [id])
   qualityChecks QualityCheck[]
+  defects     Defect[]
+  correctiveTasks CorrectiveTask[]
+  company     Company        @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("work_items")
 }
 
 model Worker {
   id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
   userId      String?  @db.Uuid
   fullName    String
   trade       String?
@@ -359,35 +676,44 @@ model Worker {
   salaryCurrency String @default("EGP")
   createdAt   DateTime @default(now())
   assignments WorkerAssignment[]
+  company     Company  @relation(fields: [companyId], references: [id])
 
+  @@index([companyId])
   @@map("workers")
 }
 
 model WorkerAssignment {
   id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
   workerId   String   @db.Uuid
   projectId  String   @db.Uuid
   assignedAt DateTime @default(now())
   worker     Worker   @relation(fields: [workerId], references: [id])
   project    Project  @relation(fields: [projectId], references: [id])
+  company    Company  @relation(fields: [companyId], references: [id])
 
   @@unique([workerId, projectId])
+  @@index([companyId])
   @@map("worker_assignments")
 }
 
 model Supplier {
   id                 String   @id @default(uuid()) @db.Uuid
+  companyId          String   @db.Uuid
   name               String
   confidentialNotes  String?
   bankDetails        String?
   createdAt          DateTime @default(now())
   purchases          PurchaseRecord[]
+  company            Company  @relation(fields: [companyId], references: [id])
 
+  @@index([companyId])
   @@map("suppliers")
 }
 
 model PurchaseRecord {
   id           String            @id @default(uuid()) @db.Uuid
+  companyId    String            @db.Uuid
   supplierId   String?           @db.Uuid
   projectId    String?           @db.Uuid
   clientId     String?           @db.Uuid
@@ -400,12 +726,103 @@ model PurchaseRecord {
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
   supplier     Supplier?         @relation(fields: [supplierId], references: [id])
+  client       Customer?         @relation("PurchaseClient", fields: [clientId], references: [id])
+  lines        PurchaseLine[]
+  amendments   PurchaseAmendment[]
+  receipts     GoodsReceipt[]
+  company      Company           @relation(fields: [companyId], references: [id])
 
+  @@index([companyId])
   @@map("purchase_records")
+}
+
+model PurchaseLine {
+  id           String         @id @default(uuid()) @db.Uuid
+  companyId    String         @db.Uuid
+  purchaseId   String         @db.Uuid
+  sequence     Int
+  sku          String
+  name         String
+  unit         String
+  quantity     Decimal        @db.Decimal(18, 4)
+  receivedQty  Decimal        @default(0) @db.Decimal(18, 4)
+  unitPrice    Decimal        @db.Decimal(18, 4)
+  lineTotal    Decimal        @db.Decimal(18, 4)
+  purchase     PurchaseRecord @relation(fields: [purchaseId], references: [id])
+  receiptLines GoodsReceiptLine[]
+  amendmentLines PurchaseAmendmentLine[]
+  company      Company        @relation(fields: [companyId], references: [id])
+
+  @@unique([purchaseId, sequence])
+  @@index([companyId])
+  @@map("purchase_lines")
+}
+
+model PurchaseAmendment {
+  id           String           @id @default(uuid()) @db.Uuid
+  companyId    String           @db.Uuid
+  purchaseId   String           @db.Uuid
+  reason       String
+  status       AmendmentStatus  @default(PENDING_APPROVAL)
+  createdById  String           @db.Uuid
+  approvedById String?          @db.Uuid
+  createdAt    DateTime         @default(now())
+  purchase     PurchaseRecord   @relation(fields: [purchaseId], references: [id])
+  lines        PurchaseAmendmentLine[]
+  company      Company          @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@map("purchase_amendments")
+}
+
+model PurchaseAmendmentLine {
+  id             String            @id @default(uuid()) @db.Uuid
+  companyId      String            @db.Uuid
+  amendmentId    String            @db.Uuid
+  purchaseLineId String            @db.Uuid
+  extraQuantity  Decimal           @db.Decimal(18, 4)
+  amendment      PurchaseAmendment @relation(fields: [amendmentId], references: [id])
+  purchaseLine   PurchaseLine      @relation(fields: [purchaseLineId], references: [id])
+
+  @@index([companyId])
+  @@map("purchase_amendment_lines")
+}
+
+model GoodsReceipt {
+  id            String             @id @default(uuid()) @db.Uuid
+  companyId     String             @db.Uuid
+  purchaseId    String             @db.Uuid
+  status        GoodsReceiptStatus @default(PENDING_INSPECTION)
+  receivedById  String             @db.Uuid
+  inspectedById String?            @db.Uuid
+  notes         String?
+  createdAt     DateTime           @default(now())
+  purchase      PurchaseRecord     @relation(fields: [purchaseId], references: [id])
+  lines         GoodsReceiptLine[]
+  company       Company            @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id             String       @id @default(uuid()) @db.Uuid
+  companyId      String       @db.Uuid
+  receiptId      String       @db.Uuid
+  purchaseLineId String       @db.Uuid
+  quantity       Decimal      @db.Decimal(18, 4)
+  acceptedQty    Decimal      @default(0) @db.Decimal(18, 4)
+  rejectedQty    Decimal      @default(0) @db.Decimal(18, 4)
+  receipt        GoodsReceipt @relation(fields: [receiptId], references: [id])
+  purchaseLine   PurchaseLine @relation(fields: [purchaseLineId], references: [id])
+
+  @@index([companyId])
+  @@map("goods_receipt_lines")
 }
 
 model ExpenseRecord {
   id           String            @id @default(uuid()) @db.Uuid
+  companyId    String            @db.Uuid
   projectId    String?           @db.Uuid
   status       ProcurementStatus @default(DRAFT)
   currency     String            @default("EGP")
@@ -416,108 +833,310 @@ model ExpenseRecord {
   paidById     String?           @db.Uuid
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
+  company      Company           @relation(fields: [companyId], references: [id])
 
+  @@index([companyId])
   @@map("expense_records")
 }
 
 model StockItem {
   id        String   @id @default(uuid()) @db.Uuid
-  sku       String   @unique
+  companyId String   @db.Uuid
+  sku       String
   name      String
   quantity  Decimal  @db.Decimal(18, 4)
   unit      String
   movements StockMovement[]
+  usages    MaterialUsage[]
+  substitutionsFrom MaterialSubstitution[] @relation("SubstitutionFrom")
+  substitutionsTo   MaterialSubstitution[] @relation("SubstitutionTo")
+  company   Company  @relation(fields: [companyId], references: [id])
 
+  @@unique([companyId, sku])
+  @@index([companyId])
   @@map("stock_items")
 }
 
 model StockMovement {
   id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
   stockItemId String    @db.Uuid
+  projectId   String?   @db.Uuid
   quantity    Decimal   @db.Decimal(18, 4)
   direction   String
   createdAt   DateTime  @default(now())
   stockItem   StockItem @relation(fields: [stockItemId], references: [id])
+  company     Company   @relation(fields: [companyId], references: [id])
 
+  @@index([companyId])
   @@map("stock_movements")
+}
+
+model MaterialUsage {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @db.Uuid
+  projectId    String    @db.Uuid
+  stockItemId  String    @db.Uuid
+  quantity     Decimal   @db.Decimal(18, 4)
+  notes        String?
+  recordedById String    @db.Uuid
+  createdAt    DateTime  @default(now())
+  project      Project   @relation(fields: [projectId], references: [id])
+  stockItem    StockItem @relation(fields: [stockItemId], references: [id])
+  company      Company   @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([projectId])
+  @@map("material_usages")
+}
+
+model MaterialSubstitution {
+  id              String              @id @default(uuid()) @db.Uuid
+  companyId       String              @db.Uuid
+  projectId       String              @db.Uuid
+  fromStockItemId String              @db.Uuid
+  toStockItemId   String              @db.Uuid
+  quantity        Decimal             @db.Decimal(18, 4)
+  reason          String
+  status          SubstitutionStatus  @default(PENDING_APPROVAL)
+  createdById     String              @db.Uuid
+  approvedById    String?             @db.Uuid
+  createdAt       DateTime            @default(now())
+  project         Project             @relation(fields: [projectId], references: [id])
+  fromStockItem   StockItem           @relation("SubstitutionFrom", fields: [fromStockItemId], references: [id])
+  toStockItem     StockItem           @relation("SubstitutionTo", fields: [toStockItemId], references: [id])
+  company         Company             @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@map("material_substitutions")
 }
 
 model QualityCheck {
   id           String        @id @default(uuid()) @db.Uuid
+  companyId    String        @db.Uuid
   workItemId   String        @db.Uuid
   clientId     String        @db.Uuid
   status       QualityStatus @default(PENDING)
   clientVisible Boolean      @default(false)
   notes        String?
+  isReinspection Boolean     @default(false)
+  previousCheckId String?    @db.Uuid
   createdById  String        @db.Uuid
   createdAt    DateTime      @default(now())
   workItem     WorkItem      @relation(fields: [workItemId], references: [id])
+  client       Customer      @relation("QualityClient", fields: [clientId], references: [id])
+  checklistItems QualityChecklistItem[]
+  defects      Defect[]
+  company      Company       @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("quality_checks")
+}
+
+model QualityChecklistItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  companyId      String       @db.Uuid
+  qualityCheckId String       @db.Uuid
+  sequence       Int
+  label          String
+  passed         Boolean?
+  notes          String?
+  qualityCheck   QualityCheck @relation(fields: [qualityCheckId], references: [id])
+  company        Company      @relation(fields: [companyId], references: [id])
+
+  @@unique([qualityCheckId, sequence])
+  @@index([companyId])
+  @@map("quality_checklist_items")
+}
+
+model Defect {
+  id             String       @id @default(uuid()) @db.Uuid
+  companyId      String       @db.Uuid
+  workItemId     String       @db.Uuid
+  qualityCheckId String       @db.Uuid
+  clientId       String       @db.Uuid
+  description    String
+  status         DefectStatus @default(OPEN)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  workItem       WorkItem     @relation(fields: [workItemId], references: [id])
+  qualityCheck   QualityCheck @relation(fields: [qualityCheckId], references: [id])
+  correctiveTasks CorrectiveTask[]
+  company        Company      @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([workItemId])
+  @@map("defects")
+}
+
+model CorrectiveTask {
+  id          String                @id @default(uuid()) @db.Uuid
+  companyId   String                @db.Uuid
+  defectId    String                @db.Uuid
+  workItemId  String                @db.Uuid
+  title       String
+  status      CorrectiveTaskStatus  @default(OPEN)
+  completedAt DateTime?
+  createdAt   DateTime              @default(now())
+  defect      Defect                @relation(fields: [defectId], references: [id])
+  workItem    WorkItem              @relation(fields: [workItemId], references: [id])
+  company     Company               @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([workItemId])
+  @@map("corrective_tasks")
+}
+
+model ContractInstallment {
+  id            String            @id @default(uuid()) @db.Uuid
+  companyId     String            @db.Uuid
+  contractId    String            @db.Uuid
+  changeOrderId String?           @db.Uuid
+  sequence      Int
+  label         String
+  amount        Decimal           @db.Decimal(18, 4)
+  paidAmount    Decimal           @default(0) @db.Decimal(18, 4)
+  dueRule       PaymentDueRule    @default(ON_SIGN)
+  dueDays       Int?
+  status        InstallmentStatus @default(PENDING)
+  contract      Contract          @relation(fields: [contractId], references: [id])
+  changeOrder   ChangeOrder?      @relation(fields: [changeOrderId], references: [id])
+  payments      CustomerPayment[]
+  company       Company           @relation(fields: [companyId], references: [id])
+
+  @@unique([contractId, sequence])
+  @@index([companyId])
+  @@map("contract_installments")
+}
+
+model CustomerPayment {
+  id             String                 @id @default(uuid()) @db.Uuid
+  companyId      String                 @db.Uuid
+  contractId     String                 @db.Uuid
+  clientId       String                 @db.Uuid
+  installmentId  String?                @db.Uuid
+  amount         Decimal                @db.Decimal(18, 4)
+  currency       String                 @default("EGP")
+  status         CustomerPaymentStatus  @default(PENDING_APPROVAL)
+  recordedById   String                 @db.Uuid
+  approvedById   String?                @db.Uuid
+  financeTxnId   String?                @db.Uuid
+  createdAt      DateTime               @default(now())
+  contract       Contract               @relation(fields: [contractId], references: [id])
+  installment    ContractInstallment?   @relation(fields: [installmentId], references: [id])
+  receipt        Receipt?
+  company        Company                @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([contractId])
+  @@map("customer_payments")
+}
+
+model Receipt {
+  id            String          @id @default(uuid()) @db.Uuid
+  companyId     String          @db.Uuid
+  paymentId     String          @unique @db.Uuid
+  receiptNumber String
+  issuedAt      DateTime        @default(now())
+  payment       CustomerPayment @relation(fields: [paymentId], references: [id])
+  company       Company         @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, receiptNumber])
+  @@index([companyId])
+  @@map("receipts")
 }
 
 model FinancialTransaction {
   id              String           @id @default(uuid()) @db.Uuid
+  companyId       String           @db.Uuid
   clientId        String?          @db.Uuid
   contractId      String?          @db.Uuid
+  workerId        String?          @db.Uuid
+  purchaseId      String?          @db.Uuid
+  expenseId       String?          @db.Uuid
   kind            String
-  status          FinanceTxnStatus @default(POSTED)
+  status          FinanceTxnStatus @default(DRAFT)
   currency        String           @default("EGP")
   amount          Decimal          @db.Decimal(18, 4)
   reversesId      String?          @db.Uuid
-  postedById      String           @db.Uuid
-  postedAt        DateTime         @default(now())
+  createdById     String           @db.Uuid
+  approvedById    String?          @db.Uuid
+  postedById      String?          @db.Uuid
+  postedAt        DateTime?
+  createdAt       DateTime         @default(now())
   memo            String?
+  client          Customer?        @relation("TransactionClient", fields: [clientId], references: [id])
+  company         Company          @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("financial_transactions")
 }
 
 model Invoice {
   id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
   clientId    String   @db.Uuid
   contractId  String?  @db.Uuid
   currency    String   @default("EGP")
   totalAmount Decimal  @db.Decimal(18, 4)
   status      String   @default("DRAFT")
   createdAt   DateTime @default(now())
+  client      Customer @relation("InvoiceClient", fields: [clientId], references: [id])
+  company     Company  @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("invoices")
 }
 
 model Document {
-  id          String   @id @default(uuid()) @db.Uuid
-  clientId    String?  @db.Uuid
-  ownerType   String
-  ownerId     String   @db.Uuid
-  fileName    String
-  contentType String
-  sizeBytes   Int
-  storageKey  String
-  createdById String   @db.Uuid
-  createdAt   DateTime @default(now())
+  id            String                 @id @default(uuid()) @db.Uuid
+  companyId     String                 @db.Uuid
+  clientId      String?                @db.Uuid
+  ownerType     String
+  ownerId       String                 @db.Uuid
+  fileName      String
+  contentType   String
+  sizeBytes     Int
+  storageKey    String
+  storageDriver DocumentStorageDriver  @default(LOCAL)
+  visibility    DocumentVisibility     @default(INTERNAL)
+  createdById   String                 @db.Uuid
+  createdAt     DateTime               @default(now())
+  client        Customer?              @relation("DocumentClient", fields: [clientId], references: [id])
+  company       Company                @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("documents")
 }
 
 model Notification {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @db.Uuid
-  clientId   String?  @db.Uuid
-  title      String
-  body       String
-  readAt     DateTime?
-  createdAt  DateTime @default(now())
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  userId        String    @db.Uuid
+  clientId      String?   @db.Uuid
+  outboxEventId String?   @db.Uuid
+  eventType     String?
+  title         String
+  body          String
+  readAt        DateTime?
+  createdAt     DateTime  @default(now())
+  client        Customer? @relation("NotificationClient", fields: [clientId], references: [id])
+  company       Company   @relation(fields: [companyId], references: [id])
+  user          User      @relation(fields: [userId], references: [id])
 
+  @@unique([outboxEventId, userId])
   @@index([userId])
+  @@index([companyId])
   @@map("notifications")
 }
 
 model Handover {
   id         String         @id @default(uuid()) @db.Uuid
+  companyId  String         @db.Uuid
   projectId  String         @db.Uuid
   clientId   String         @db.Uuid
   status     HandoverStatus @default(PENDING_INTERNAL_REVIEW)
@@ -525,13 +1144,57 @@ model Handover {
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   project    Project        @relation(fields: [projectId], references: [id])
+  client     Customer       @relation("HandoverClient", fields: [clientId], references: [id])
+  company    Company        @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@map("handovers")
+}
+
+model Warranty {
+  id          String         @id @default(uuid()) @db.Uuid
+  companyId   String         @db.Uuid
+  projectId   String         @db.Uuid
+  clientId    String         @db.Uuid
+  handoverId  String?        @db.Uuid
+  startsAt    DateTime
+  endsAt      DateTime
+  status      WarrantyStatus @default(ACTIVE)
+  notes       String?
+  createdAt   DateTime       @default(now())
+  project     Project        @relation(fields: [projectId], references: [id])
+  maintenanceRecords MaintenanceRecord[]
+  company     Company        @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([clientId])
+  @@map("warranties")
+}
+
+model MaintenanceRecord {
+  id           String             @id @default(uuid()) @db.Uuid
+  companyId    String             @db.Uuid
+  warrantyId   String             @db.Uuid
+  projectId    String             @db.Uuid
+  clientId     String             @db.Uuid
+  title        String
+  notes        String?
+  status       MaintenanceStatus  @default(OPEN)
+  recordedById String             @db.Uuid
+  createdAt    DateTime           @default(now())
+  warranty     Warranty           @relation(fields: [warrantyId], references: [id])
+  project      Project            @relation(fields: [projectId], references: [id])
+  company      Company            @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([clientId])
+  @@map("maintenance_records")
 }
 
 model DailyReport {
   id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
   projectId    String   @db.Uuid
   clientId     String   @db.Uuid
   authorId     String   @db.Uuid
@@ -541,8 +1204,11 @@ model DailyReport {
   progressNote String?
   createdAt    DateTime @default(now())
   project      Project  @relation(fields: [projectId], references: [id])
+  client       Customer @relation("DailyReportClient", fields: [clientId], references: [id])
+  company      Company  @relation(fields: [companyId], references: [id])
 
   @@index([clientId])
+  @@index([companyId])
   @@index([projectId, reportDate])
   @@map("daily_reports")
 }

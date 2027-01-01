@@ -5,6 +5,7 @@ import { DomainError } from '@dawood/shared-kernel';
 import { AuthUserDto, Role } from '@dawood/contracts';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../../shared/audit.service';
+import { companyIdOf } from '../../../common/tenant';
 
 @Injectable()
 export class AuthService {
@@ -25,7 +26,7 @@ export class AuthService {
       });
       throw new DomainError('UNAUTHENTICATED', 'Invalid email or password');
     }
-    const dto = this.toDto(user);
+    const dto = await this.toDto(user);
     const accessToken = await this.jwt.signAsync({
       sub: user.id,
       role: user.role,
@@ -33,6 +34,7 @@ export class AuthService {
     });
     await this.audit.record(this.prisma, {
       actorId: user.id,
+      companyId: dto.companyId,
       action: 'LOGIN_SUCCESS',
       resource: 'user',
       resourceId: user.id,
@@ -40,22 +42,23 @@ export class AuthService {
     return { accessToken, user: dto };
   }
 
-  async listUsers() {
+  async listUsers(actor: AuthUserDto) {
     const users = await this.prisma.user.findMany({
+      where: { companyId: companyIdOf(actor) },
       orderBy: { email: 'asc' },
-      select: { id: true, email: true, fullName: true, role: true, clientId: true, isActive: true },
+      select: { id: true, email: true, fullName: true, role: true, clientId: true, isActive: true, companyId: true },
     });
     return users;
   }
 
   async updateUser(
-    actorId: string,
+    actor: AuthUserDto,
     id: string,
     input: { fullName?: string; role?: Role; isActive?: boolean },
   ) {
-    const user = await this.prisma.user.findUnique({ where: { id } });
+    const user = await this.prisma.user.findFirst({ where: { id, companyId: companyIdOf(actor) } });
     if (!user) throw new DomainError('NOT_FOUND', 'Record not found');
-    if (id === actorId && input.isActive === false) {
+    if (id === actor.id && input.isActive === false) {
       throw new DomainError('FORBIDDEN', 'You cannot deactivate your own account');
     }
     if (input.role === 'CLIENT' && !user.clientId) {
@@ -70,8 +73,18 @@ export class AuthService {
         clientId: input.role && input.role !== 'CLIENT' ? null : user.clientId,
       },
     });
+    if (input.role || input.isActive !== undefined) {
+      await this.prisma.companyMembership.updateMany({
+        where: { userId: user.id, companyId: user.companyId },
+        data: {
+          role: updated.role,
+          isActive: updated.isActive,
+        },
+      });
+    }
     await this.audit.record(this.prisma, {
-      actorId,
+      actorId: actor.id,
+      companyId: actor.companyId,
       action: 'USER_UPDATED',
       resource: 'user',
       resourceId: user.id,
@@ -84,33 +97,58 @@ export class AuthService {
       role: updated.role,
       clientId: updated.clientId,
       isActive: updated.isActive,
+      companyId: updated.companyId,
     };
   }
 
-  async createUser(input: {
-    email: string;
-    password: string;
-    fullName: string;
-    role: Role;
-    clientId?: string | null;
-  }) {
+  async createUser(
+    actor: AuthUserDto,
+    input: {
+      email: string;
+      password: string;
+      fullName: string;
+      role: Role;
+      clientId?: string | null;
+    },
+  ) {
     if (input.role === 'CLIENT' && !input.clientId) {
       throw new DomainError('CLIENT_ID_REQUIRED', 'Client users need a clientId');
     }
     if (input.role !== 'CLIENT' && input.clientId) {
       throw new DomainError('CLIENT_ID_FORBIDDEN', 'Staff users cannot have a clientId');
     }
+    const companyId = companyIdOf(actor);
+    if (input.clientId) {
+      const customer = await this.prisma.customer.findFirst({
+        where: { id: input.clientId, companyId },
+      });
+      if (!customer) throw new DomainError('CUSTOMER_NOT_FOUND', 'Customer not found');
+    }
     const passwordHash = await bcrypt.hash(input.password, 10);
-    const user = await this.prisma.user.create({
-      data: {
-        email: input.email.toLowerCase(),
-        passwordHash,
-        fullName: input.fullName,
-        role: input.role,
-        clientId: input.clientId ?? null,
-      },
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email: input.email.toLowerCase(),
+          passwordHash,
+          fullName: input.fullName,
+          role: input.role,
+          clientId: input.clientId ?? null,
+          companyId,
+        },
+      });
+      await tx.companyMembership.create({
+        data: {
+          companyId,
+          userId: created.id,
+          role: created.role,
+          isActive: true,
+        },
+      });
+      return created;
     });
     await this.audit.record(this.prisma, {
+      actorId: actor.id,
+      companyId,
       action: 'USER_CREATED',
       resource: 'user',
       resourceId: user.id,
@@ -119,19 +157,40 @@ export class AuthService {
     return this.toDto(user);
   }
 
-  private toDto(user: {
+  async resolveMembership(userId: string) {
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: {
+        userId,
+        isActive: true,
+        company: { isActive: true },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!membership) {
+      throw new DomainError('UNAUTHENTICATED', 'No active company membership');
+    }
+    return membership;
+  }
+
+  private async toDto(user: {
     id: string;
     email: string;
     fullName: string;
     role: Role;
     clientId: string | null;
-  }): AuthUserDto {
+    companyId: string;
+  }): Promise<AuthUserDto> {
+    const membership = await this.resolveMembership(user.id);
+    if (membership.companyId !== user.companyId) {
+      throw new DomainError('UNAUTHENTICATED', 'Company membership does not match this user');
+    }
     return {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
-      role: user.role,
+      role: membership.role,
       clientId: user.clientId,
+      companyId: membership.companyId,
     };
   }
 }

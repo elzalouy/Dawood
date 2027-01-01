@@ -56,8 +56,8 @@ export class WorkforceController {
 
   @Post('workers')
   @Roles('MANAGEMENT')
-  create(@Body() body: CreateWorkerDto) {
-    return this.workforce.create(body);
+  create(@CurrentUser() user: AuthUserDto, @Body() body: CreateWorkerDto) {
+    return this.workforce.create(user, body);
   }
 
   @Patch('workers/:id')
@@ -68,7 +68,7 @@ export class WorkforceController {
 
   @Post('assign')
   @Roles('MANAGEMENT')
-  assign(@Body() body: AssignWorkerDto) {
-    return this.workforce.assign(body.workerId, body.projectId);
+  assign(@CurrentUser() user: AuthUserDto, @Body() body: AssignWorkerDto) {
+    return this.workforce.assign(user, body.workerId, body.projectId);
   }
 }

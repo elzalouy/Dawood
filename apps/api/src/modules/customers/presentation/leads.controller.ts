@@ -62,8 +62,8 @@ export class LeadsController {
 
   @Get()
   @Roles('MANAGEMENT')
-  list() {
-    return this.customers.listLeads();
+  list(@CurrentUser() user: AuthUserDto) {
+    return this.customers.listLeads(user);
   }
 
   @Post()
@@ -74,8 +74,8 @@ export class LeadsController {
 
   @Get(':id')
   @Roles('MANAGEMENT')
-  get(@Param('id') id: string) {
-    return this.customers.getLead(id);
+  get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.customers.getLead(user, id);
   }
 
   @Patch(':id')

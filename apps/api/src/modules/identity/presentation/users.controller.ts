@@ -44,19 +44,19 @@ export class UsersController {
 
   @Get()
   @Roles('SUPER_ADMIN')
-  list() {
-    return this.auth.listUsers();
+  list(@CurrentUser() user: AuthUserDto) {
+    return this.auth.listUsers(user);
   }
 
   @Post()
   @Roles('SUPER_ADMIN')
-  create(@Body() body: CreateUserDto) {
-    return this.auth.createUser(body);
+  create(@CurrentUser() user: AuthUserDto, @Body() body: CreateUserDto) {
+    return this.auth.createUser(user, body);
   }
 
   @Patch(':id')
   @Roles('SUPER_ADMIN')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateUserDto) {
-    return this.auth.updateUser(user.id, id, body);
+    return this.auth.updateUser(user, id, body);
   }
 }

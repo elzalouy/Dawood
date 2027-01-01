@@ -28,6 +28,11 @@ class CompleteInspectionDto {
   notes?: string;
 }
 
+class CancelInspectionDto {
+  @IsString()
+  reason!: string;
+}
+
 @Controller('site-inspections')
 export class SiteInspectionsController {
   constructor(private readonly inspections: SiteInspectionsService) {}
@@ -62,5 +67,15 @@ export class SiteInspectionsController {
     @Body() body: CompleteInspectionDto,
   ) {
     return this.inspections.complete(user, id, body);
+  }
+
+  @Post(':id/cancel')
+  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER')
+  cancel(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Body() body: CancelInspectionDto,
+  ) {
+    return this.inspections.cancel(user, id, body.reason);
   }
 }

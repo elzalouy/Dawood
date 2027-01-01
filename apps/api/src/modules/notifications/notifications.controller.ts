@@ -1,19 +1,22 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Param, Post } from '@nestjs/common';
 import { AuthUserDto, ROLES } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
-import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from './notifications.service';
 
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly notifications: NotificationsService) {}
 
   @Get()
   @Roles(...ROLES)
   list(@CurrentUser() user: AuthUserDto) {
-    return this.prisma.notification.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: 'desc' },
-    });
+    return this.notifications.list(user);
+  }
+
+  @Post(':id/read')
+  @Roles(...ROLES)
+  markRead(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.notifications.markRead(user, id);
   }
 }

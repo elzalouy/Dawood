@@ -18,6 +18,7 @@ import {
   Ruler,
   Save,
   ScrollText,
+  ShieldCheck,
   Send,
   ShoppingCart,
   Trash2,
@@ -28,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { api, apiDownload, apiUpload } from "./api";
+import { confirmKeys, FormModal, useConfirm } from "./dialogs";
 import { tError, tStatus, useI18n } from "./i18n";
 import {
   ActionRow,
@@ -41,6 +43,7 @@ import {
   FileField,
   formatDate,
   formatMoney,
+  ListToolbar,
   LoadingState,
   PageHeader,
   PrimaryButton,
@@ -48,6 +51,7 @@ import {
   SelectField,
   shortId,
   StatusBadge,
+  type ListPaging,
 } from "./staff-ui";
 
 type Role =
@@ -75,23 +79,51 @@ const STAFF_ROLES: Role[] = [
   "CLIENT",
 ];
 
+type PagedRows = {
+  items: any[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
 function useRows(path: string) {
   const { t } = useI18n();
   const [rows, setRows] = useState<any[] | null>(null);
   const [error, setError] = useState("");
-  const reload = () =>
-    api<any[]>(path)
-      .then(setRows)
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageSize = 20;
+  const reload = () => {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (q.trim()) params.set("q", q.trim());
+    return api<PagedRows | any[]>(`${path}?${params.toString()}`)
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setRows(data);
+          setTotal(data.length);
+          return;
+        }
+        setRows(data.items ?? []);
+        setTotal(data.total ?? 0);
+      })
       .catch((err) => setError(tError(err, "common.failedToLoad")));
+  };
   useEffect(() => {
     void reload();
-  }, [path]);
-  return { rows, error, setError, reload };
+  }, [path, page, q]);
+  const paging: ListPaging = { q, setQ, page, setPage, total, pageSize };
+  return { rows, error, setError, reload, paging };
 }
 
 export function LeadsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/leads");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/leads");
+  const [createOpen, setCreateOpen] = useState(false);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [siteAddress, setSiteAddress] = useState("");
@@ -101,6 +133,16 @@ export function LeadsPage({ user }: { user: User }) {
   const [editAddress, setEditAddress] = useState("");
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.saveLead",
+      ))
+    )
+      return;
     try {
       await api("/leads", {
         method: "POST",
@@ -108,6 +150,8 @@ export function LeadsPage({ user }: { user: User }) {
       });
       setFullName("");
       setPhone("");
+      setSiteAddress("");
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.createFailed"));
@@ -122,6 +166,16 @@ export function LeadsPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/leads/${editing.id}`, {
         method: "PATCH",
@@ -138,6 +192,16 @@ export function LeadsPage({ user }: { user: User }) {
     }
   }
   async function convert(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.convertLeadTitle",
+        "confirm.convertLeadBody",
+        "buttons.convert",
+      ))
+    )
+      return;
     try {
       await api(`/leads/${id}/convert`, { method: "POST" });
       await reload();
@@ -146,6 +210,16 @@ export function LeadsPage({ user }: { user: User }) {
     }
   }
   async function qualify(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.qualifyLeadTitle",
+        "confirm.qualifyLeadBody",
+        "buttons.qualify",
+      ))
+    )
+      return;
     try {
       await api(`/leads/${id}/status`, {
         method: "PATCH",
@@ -169,8 +243,19 @@ export function LeadsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      <Card title={t("pages.createLead")} icon={UserPlus}>
-        <form onSubmit={create} className="grid gap-3 md:grid-cols-3">
+      <PrimaryButton
+        icon={Plus}
+        type="button"
+        onClick={() => setCreateOpen(true)}
+      >
+        {t("pages.createLead")}
+      </PrimaryButton>
+      <FormModal
+        open={createOpen}
+        title={t("pages.createLead")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
           <Field
             label={t("common.fullName")}
             value={fullName}
@@ -186,40 +271,43 @@ export function LeadsPage({ user }: { user: User }) {
             {t("buttons.saveLead")}
           </PrimaryButton>
         </form>
-      </Card>
-      {editing ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-3">
-            <Field
-              label={t("common.fullName")}
-              value={editName}
-              onChange={setEditName}
-            />
-            <Field
-              label={t("common.phone")}
-              value={editPhone}
-              onChange={setEditPhone}
-            />
-            <Field
-              label={t("common.siteAddress")}
-              value={editAddress}
-              onChange={setEditAddress}
-            />
-            <PrimaryButton icon={Save} type="submit">
-              {t("buttons.save")}
-            </PrimaryButton>
-            <SecondaryButton
-              icon={X}
-              type="button"
-              onClick={() => setEditing(null)}
-            >
-              {t("buttons.close")}
-            </SecondaryButton>
-          </form>
-        </Card>
-      ) : null}
+      </FormModal>
+      <FormModal
+        open={Boolean(editing)}
+        title={t("buttons.edit")}
+        onClose={() => setEditing(null)}
+      >
+        <form onSubmit={saveEdit} className="grid gap-3">
+          <Field
+            label={t("common.fullName")}
+            value={editName}
+            onChange={setEditName}
+          />
+          <Field
+            label={t("common.phone")}
+            value={editPhone}
+            onChange={setEditPhone}
+          />
+          <Field
+            label={t("common.siteAddress")}
+            value={editAddress}
+            onChange={setEditAddress}
+          />
+          <PrimaryButton icon={Save} type="submit">
+            {t("buttons.save")}
+          </PrimaryButton>
+          <SecondaryButton
+            icon={X}
+            type="button"
+            onClick={() => setEditing(null)}
+          >
+            {t("buttons.close")}
+          </SecondaryButton>
+        </form>
+      </FormModal>
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noLeads")}
         emptyIcon={ClipboardList}
         columns={[
@@ -282,7 +370,9 @@ export function LeadsPage({ user }: { user: User }) {
 
 export function PropertiesPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/properties");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/properties");
+  const [createOpen, setCreateOpen] = useState(false);
   const [customers, setCustomers] = useState<any[]>([]);
   const [customerId, setCustomerId] = useState("");
   const [name, setName] = useState("");
@@ -299,11 +389,22 @@ export function PropertiesPage({ user }: { user: User }) {
   }, [user.role]);
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.saveProperty",
+      ))
+    )
+      return;
     try {
       await api("/properties", {
         method: "POST",
         body: JSON.stringify({ customerId, name, address }),
       });
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.createFailed"));
@@ -318,6 +419,16 @@ export function PropertiesPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/properties/${editing.id}`, {
         method: "PATCH",
@@ -342,35 +453,50 @@ export function PropertiesPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "MANAGEMENT") ? (
-        <Card title={t("pages.createProperty")} icon={Plus}>
-          <form onSubmit={create} className="grid gap-3 md:grid-cols-3">
-            <SelectField
-              label={t("common.customer")}
-              value={customerId}
-              onChange={setCustomerId}
-            >
-              <option value="">{t("common.selectCustomer")}</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.fullName}
-                </option>
-              ))}
-            </SelectField>
-            <Field label={t("common.name")} value={name} onChange={setName} />
-            <Field
-              label={t("common.address")}
-              value={address}
-              onChange={setAddress}
-            />
-            <PrimaryButton icon={Save} type="submit">
-              {t("buttons.saveProperty")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createProperty")}
+        </PrimaryButton>
       ) : null}
-      {editing && can(user, "MANAGEMENT") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-3">
+      <FormModal
+        open={createOpen}
+        title={t("pages.createProperty")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("common.customer")}
+            value={customerId}
+            onChange={setCustomerId}
+          >
+            <option value="">{t("common.selectCustomer")}</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.fullName}
+              </option>
+            ))}
+          </SelectField>
+          <Field label={t("common.name")} value={name} onChange={setName} />
+          <Field
+            label={t("common.address")}
+            value={address}
+            onChange={setAddress}
+          />
+          <PrimaryButton icon={Save} type="submit">
+            {t("buttons.saveProperty")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      {can(user, "MANAGEMENT") ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.name")}
               value={editName}
@@ -397,10 +523,11 @@ export function PropertiesPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noProperties")}
         emptyIcon={Building2}
         columns={[
@@ -433,13 +560,18 @@ export function PropertiesPage({ user }: { user: User }) {
 
 export function InspectionsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/site-inspections");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } =
+    useRows("/site-inspections");
+  const [createOpen, setCreateOpen] = useState(false);
   const [properties, setProperties] = useState<any[]>([]);
   const [propertyId, setPropertyId] = useState("");
   const [measurements, setMeasurements] = useState("");
   const [editing, setEditing] = useState<any | null>(null);
   const [editMeasurements, setEditMeasurements] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const [cancelling, setCancelling] = useState<any | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
   useEffect(() => {
     api<any[]>("/properties")
       .then(setProperties)
@@ -455,17 +587,38 @@ export function InspectionsPage({ user }: { user: User }) {
     properties.find((p) => p.id === id)?.name ?? shortId(id);
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.createInspection",
+      ))
+    )
+      return;
     try {
       await api("/site-inspections", {
         method: "POST",
-        body: JSON.stringify({ propertyId }),
+        body: JSON.stringify({ propertyId, notes: measurements || undefined }),
       });
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.createFailed"));
     }
   }
   async function complete(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.completeInspectionTitle",
+        "confirm.completeInspectionBody",
+        "buttons.complete",
+      ))
+    )
+      return;
     try {
       await api(`/site-inspections/${id}/complete`, {
         method: "POST",
@@ -484,6 +637,16 @@ export function InspectionsPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/site-inspections/${editing.id}`, {
         method: "PATCH",
@@ -498,6 +661,32 @@ export function InspectionsPage({ user }: { user: User }) {
       setError(tError(err, "common.saveFailed"));
     }
   }
+  async function cancelInspection(event: FormEvent) {
+    event.preventDefault();
+    if (!cancelling) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.cancelInspectionTitle",
+        "confirm.cancelInspectionBody",
+        "buttons.cancelInspection",
+        true,
+      ))
+    )
+      return;
+    try {
+      await api(`/site-inspections/${cancelling.id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ reason: cancelReason }),
+      });
+      setCancelling(null);
+      setCancelReason("");
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.actionFailed"));
+    }
+  }
   return (
     <div className="space-y-5">
       <PageHeader
@@ -507,34 +696,49 @@ export function InspectionsPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {canWrite ? (
-        <Card title={t("pages.scheduleInspection")} icon={Plus}>
-          <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
-            <SelectField
-              label={t("common.property")}
-              value={propertyId}
-              onChange={setPropertyId}
-            >
-              <option value="">{t("common.selectProperty")}</option>
-              {properties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-            <Field
-              label={t("common.measurements")}
-              value={measurements}
-              onChange={setMeasurements}
-            />
-            <PrimaryButton icon={Plus} type="submit">
-              {t("buttons.createInspection")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.scheduleInspection")}
+        </PrimaryButton>
       ) : null}
-      {editing && canWrite ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      <FormModal
+        open={createOpen}
+        title={t("pages.scheduleInspection")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("common.property")}
+            value={propertyId}
+            onChange={setPropertyId}
+          >
+            <option value="">{t("common.selectProperty")}</option>
+            {properties.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+          <Field
+            label={t("common.measurements")}
+            value={measurements}
+            onChange={setMeasurements}
+          />
+          <PrimaryButton icon={Plus} type="submit">
+            {t("buttons.createInspection")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      {canWrite ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.measurements")}
               value={editMeasurements}
@@ -556,10 +760,42 @@ export function InspectionsPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
+      ) : null}
+      {canWrite ? (
+        <FormModal
+          open={Boolean(cancelling)}
+          title={t("buttons.cancelInspection")}
+          onClose={() => {
+            setCancelling(null);
+            setCancelReason("");
+          }}
+        >
+          <form onSubmit={cancelInspection} className="grid gap-3">
+            <Field
+              label={t("common.reason")}
+              value={cancelReason}
+              onChange={setCancelReason}
+            />
+            <PrimaryButton icon={X} type="submit">
+              {t("buttons.cancelInspection")}
+            </PrimaryButton>
+            <SecondaryButton
+              icon={X}
+              type="button"
+              onClick={() => {
+                setCancelling(null);
+                setCancelReason("");
+              }}
+            >
+              {t("buttons.close")}
+            </SecondaryButton>
+          </form>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noInspections")}
         emptyIcon={Ruler}
         columns={[
@@ -580,7 +816,7 @@ export function InspectionsPage({ user }: { user: User }) {
             render: (row) =>
               canWrite ? (
                 <ActionRow>
-                  {row.status !== "CANCELLED" ? (
+                  {row.status !== "CANCELLED" && row.status !== "COMPLETED" ? (
                     <SecondaryButton
                       icon={Pencil}
                       type="button"
@@ -589,13 +825,25 @@ export function InspectionsPage({ user }: { user: User }) {
                       {t("buttons.edit")}
                     </SecondaryButton>
                   ) : null}
-                  {row.status !== "COMPLETED" ? (
+                  {row.status !== "COMPLETED" && row.status !== "CANCELLED" ? (
                     <SecondaryButton
                       icon={Check}
                       type="button"
                       onClick={() => complete(row.id)}
                     >
                       {t("buttons.complete")}
+                    </SecondaryButton>
+                  ) : null}
+                  {row.status !== "COMPLETED" && row.status !== "CANCELLED" ? (
+                    <SecondaryButton
+                      icon={X}
+                      type="button"
+                      onClick={() => {
+                        setCancelling(row);
+                        setCancelReason("");
+                      }}
+                    >
+                      {t("buttons.cancelInspection")}
                     </SecondaryButton>
                   ) : null}
                 </ActionRow>
@@ -611,7 +859,9 @@ export function InspectionsPage({ user }: { user: User }) {
 
 export function DesignsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/designs");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/designs");
+  const [createOpen, setCreateOpen] = useState(false);
   const [properties, setProperties] = useState<any[]>([]);
   const [propertyId, setPropertyId] = useState("");
   const [title, setTitle] = useState("");
@@ -627,11 +877,22 @@ export function DesignsPage({ user }: { user: User }) {
     properties.find((p) => p.id === id)?.name ?? shortId(id);
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.saveDesign",
+      ))
+    )
+      return;
     try {
       await api("/designs", {
         method: "POST",
         body: JSON.stringify({ propertyId, title }),
       });
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.createFailed"));
@@ -656,6 +917,16 @@ export function DesignsPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/designs/${editing.id}`, {
         method: "PATCH",
@@ -676,34 +947,45 @@ export function DesignsPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "INTERIOR_DESIGN_ENGINEER") ? (
-        <Card title={t("pages.createDesign")} icon={Plus}>
-          <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
-            <SelectField
-              label={t("common.property")}
-              value={propertyId}
-              onChange={setPropertyId}
-            >
-              <option value="">{t("common.selectProperty")}</option>
-              {properties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-            <Field
-              label={t("common.title")}
-              value={title}
-              onChange={setTitle}
-            />
-            <PrimaryButton icon={Save} type="submit">
-              {t("buttons.saveDesign")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createDesign")}
+        </PrimaryButton>
       ) : null}
-      {editing && can(user, "INTERIOR_DESIGN_ENGINEER", "MANAGEMENT") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      <FormModal
+        open={createOpen}
+        title={t("pages.createDesign")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("common.property")}
+            value={propertyId}
+            onChange={setPropertyId}
+          >
+            <option value="">{t("common.selectProperty")}</option>
+            {properties.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+          <Field label={t("common.title")} value={title} onChange={setTitle} />
+          <PrimaryButton icon={Save} type="submit">
+            {t("buttons.saveDesign")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      {can(user, "INTERIOR_DESIGN_ENGINEER", "MANAGEMENT") ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.title")}
               value={editTitle}
@@ -725,10 +1007,11 @@ export function DesignsPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noDesigns")}
         emptyIcon={Palette}
         columns={[
@@ -759,13 +1042,47 @@ export function DesignsPage({ user }: { user: User }) {
                     {t("buttons.edit")}
                   </SecondaryButton>
                 ) : null}
-                {user.role !== "CLIENT" &&
+                {can(user, "INTERIOR_DESIGN_ENGINEER", "MANAGEMENT") &&
                 (row.status === "DRAFT" ||
                   row.status === "REVISION_REQUESTED") ? (
                   <SecondaryButton
                     icon={Send}
                     type="button"
-                    onClick={() => act(`/designs/${row.id}/submit-client`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.submitReviewTitle",
+                          "confirm.submitReviewBody",
+                          "buttons.submitReview",
+                        ))
+                      )
+                        return;
+                      await act(`/designs/${row.id}/submit-review`);
+                    }}
+                  >
+                    {t("buttons.submitReview")}
+                  </SecondaryButton>
+                ) : null}
+                {can(user, "INTERIOR_DESIGN_ENGINEER", "MANAGEMENT") &&
+                row.status === "SUBMITTED_FOR_REVIEW" ? (
+                  <SecondaryButton
+                    icon={Send}
+                    type="button"
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.sendDesignTitle",
+                          "confirm.sendDesignBody",
+                          "buttons.sendToClient",
+                        ))
+                      )
+                        return;
+                      await act(`/designs/${row.id}/submit-client`);
+                    }}
                   >
                     {t("buttons.sendToClient")}
                   </SecondaryButton>
@@ -776,22 +1093,43 @@ export function DesignsPage({ user }: { user: User }) {
                     <SecondaryButton
                       icon={Check}
                       type="button"
-                      onClick={() =>
-                        act(`/designs/${row.id}/client-decision`, {
+                      onClick={async () => {
+                        if (
+                          !(await confirmKeys(
+                            confirm,
+                            t,
+                            "confirm.approveDesignTitle",
+                            "confirm.approveDesignBody",
+                            "buttons.approve",
+                          ))
+                        )
+                          return;
+                        await act(`/designs/${row.id}/client-decision`, {
                           decision: "APPROVED",
-                        })
-                      }
+                        });
+                      }}
                     >
                       {t("buttons.approve")}
                     </SecondaryButton>
                     <DangerButton
                       icon={X}
                       type="button"
-                      onClick={() =>
-                        act(`/designs/${row.id}/client-decision`, {
+                      onClick={async () => {
+                        if (
+                          !(await confirmKeys(
+                            confirm,
+                            t,
+                            "confirm.rejectDesignTitle",
+                            "confirm.rejectDesignBody",
+                            "buttons.reject",
+                            true,
+                          ))
+                        )
+                          return;
+                        await act(`/designs/${row.id}/client-decision`, {
                           decision: "REJECTED",
-                        })
-                      }
+                        });
+                      }}
                     >
                       {t("buttons.reject")}
                     </DangerButton>
@@ -808,7 +1146,10 @@ export function DesignsPage({ user }: { user: User }) {
 
 export function QuotationsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/quotations");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/quotations");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [lineOpen, setLineOpen] = useState(false);
   const [designs, setDesigns] = useState<any[]>([]);
   const [designId, setDesignId] = useState("");
   const [selected, setSelected] = useState<any | null>(null);
@@ -818,6 +1159,7 @@ export function QuotationsPage({ user }: { user: User }) {
   const [unitSell, setUnitSell] = useState("");
   const [unitCost, setUnitCost] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [termDrafts, setTermDrafts] = useState<any[]>([]);
   useEffect(() => {
     if (can(user, "MANAGEMENT"))
       api<any[]>("/designs")
@@ -826,19 +1168,66 @@ export function QuotationsPage({ user }: { user: User }) {
   }, [user.role]);
   async function open(id: string) {
     try {
-      setSelected(await api(`/quotations/${id}`));
+      const row = await api<any>(`/quotations/${id}`);
+      setSelected(row);
+      setTermDrafts(row.paymentTerms ?? []);
       setEditingId(null);
     } catch (err) {
       setError(tError(err, "common.failedToLoad"));
     }
   }
+  async function saveTerms() {
+    if (!selected) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
+    try {
+      const updated = await api<any>(
+        `/quotations/${selected.id}/payment-terms`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            terms: termDrafts.map((term) => ({
+              label: term.label,
+              percent: String(term.percent),
+              dueRule: term.dueRule,
+              dueDays: term.dueDays ?? undefined,
+            })),
+          }),
+        },
+      );
+      setSelected(updated);
+      setTermDrafts(updated.paymentTerms ?? []);
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.saveFailed"));
+    }
+  }
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.create",
+      ))
+    )
+      return;
     try {
       const created = await api<any>("/quotations", {
         method: "POST",
         body: JSON.stringify({ designId }),
       });
+      setCreateOpen(false);
       await reload();
       await open(created.id);
     } catch (err) {
@@ -852,6 +1241,7 @@ export function QuotationsPage({ user }: { user: User }) {
     setUnit(item.unit);
     setUnitSell(item.unitSell?.amount ?? "");
     setUnitCost(item.unitCost?.amount ?? "");
+    setLineOpen(true);
   }
   function clearLine() {
     setEditingId(null);
@@ -860,6 +1250,7 @@ export function QuotationsPage({ user }: { user: User }) {
     setUnit("m2");
     setUnitSell("");
     setUnitCost("");
+    setLineOpen(false);
   }
   async function saveLine(event: FormEvent) {
     event.preventDefault();
@@ -871,6 +1262,22 @@ export function QuotationsPage({ user }: { user: User }) {
       unitSell,
       unitCost,
     });
+    const confirmed = editingId
+      ? await confirmKeys(
+          confirm,
+          t,
+          "confirm.saveEditTitle",
+          "confirm.saveEditBody",
+          "buttons.saveLine",
+        )
+      : await confirmKeys(
+          confirm,
+          t,
+          "confirm.saveCreateTitle",
+          "confirm.saveCreateBody",
+          "buttons.addLine",
+        );
+    if (!confirmed) return;
     try {
       const updated = editingId
         ? await api(`/quotations/${selected.id}/items/${editingId}`, {
@@ -890,6 +1297,17 @@ export function QuotationsPage({ user }: { user: User }) {
   }
   async function deleteLine(itemId: string) {
     if (!selected) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.deleteTitle",
+        "confirm.deleteBody",
+        "buttons.delete",
+        true,
+      ))
+    )
+      return;
     try {
       const updated = await api(`/quotations/${selected.id}/items/${itemId}`, {
         method: "DELETE",
@@ -902,6 +1320,16 @@ export function QuotationsPage({ user }: { user: User }) {
     }
   }
   async function send(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.sendQuotationTitle",
+        "confirm.sendQuotationBody",
+        "buttons.send",
+      ))
+    )
+      return;
     try {
       await api(`/quotations/${id}/send`, { method: "POST" });
       await reload();
@@ -911,6 +1339,24 @@ export function QuotationsPage({ user }: { user: User }) {
     }
   }
   async function respond(id: string, decision: "ACCEPTED" | "REJECTED") {
+    const confirmed =
+      decision === "ACCEPTED"
+        ? await confirmKeys(
+            confirm,
+            t,
+            "confirm.acceptQuotationTitle",
+            "confirm.acceptQuotationBody",
+            "buttons.accept",
+          )
+        : await confirmKeys(
+            confirm,
+            t,
+            "confirm.rejectQuotationTitle",
+            "confirm.rejectQuotationBody",
+            "buttons.reject",
+            true,
+          );
+    if (!confirmed) return;
     try {
       await api(`/quotations/${id}/client-response`, {
         method: "POST",
@@ -930,35 +1376,42 @@ export function QuotationsPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "MANAGEMENT") ? (
-        <Card title={t("pages.createDraftQuotation")} icon={Plus}>
-          <form
-            onSubmit={create}
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-          >
-            <div className="flex-1">
-              <SelectField
-                label={t("pages.designs")}
-                value={designId}
-                onChange={setDesignId}
-              >
-                <option value="">{t("pages.designs")}</option>
-                {designs
-                  .filter((d) => d.status === "APPROVED")
-                  .map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.title}
-                    </option>
-                  ))}
-              </SelectField>
-            </div>
-            <PrimaryButton icon={Plus} type="submit">
-              {t("buttons.create")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createDraftQuotation")}
+        </PrimaryButton>
       ) : null}
+      <FormModal
+        open={createOpen}
+        title={t("pages.createDraftQuotation")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("pages.designs")}
+            value={designId}
+            onChange={setDesignId}
+          >
+            <option value="">{t("pages.designs")}</option>
+            {designs
+              .filter((d) => d.status === "APPROVED")
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title}
+                </option>
+              ))}
+          </SelectField>
+          <PrimaryButton icon={Plus} type="submit">
+            {t("buttons.create")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noQuotations")}
         emptyIcon={Receipt}
         columns={[
@@ -1035,12 +1488,74 @@ export function QuotationsPage({ user }: { user: User }) {
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={selected.status} />
             <p className="text-sm">
+              {t("common.subtotal")}:{" "}
+              {formatMoney(selected.subtotal ?? selected.sellTotal)}
+            </p>
+            <p className="text-sm">
+              {t("common.tax")}: {formatMoney(selected.taxAmount)} (
+              {selected.taxRate ?? "0"})
+            </p>
+            <p className="text-sm">
               {t("common.amount")}: {formatMoney(selected.sellTotal)}
             </p>
             {user.role !== "CLIENT" && selected.internalCost ? (
               <p className="text-sm">
                 {t("common.internalCost")}: {formatMoney(selected.internalCost)}
               </p>
+            ) : null}
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">{t("common.paymentTerms")}</p>
+            {(can(user, "MANAGEMENT") && selected.status === "DRAFT"
+              ? termDrafts
+              : (selected.paymentTerms ?? [])
+            ).map((term: any, index: number) =>
+              can(user, "MANAGEMENT") && selected.status === "DRAFT" ? (
+                <div
+                  key={term.id ?? index}
+                  className="grid gap-2 md:grid-cols-3"
+                >
+                  <Field
+                    label={t("common.title")}
+                    value={term.label}
+                    onChange={(value) =>
+                      setTermDrafts((rows) =>
+                        rows.map((row, i) =>
+                          i === index ? { ...row, label: value } : row,
+                        ),
+                      )
+                    }
+                  />
+                  <Field
+                    label={t("common.percent")}
+                    value={String(term.percent)}
+                    onChange={(value) =>
+                      setTermDrafts((rows) =>
+                        rows.map((row, i) =>
+                          i === index ? { ...row, percent: value } : row,
+                        ),
+                      )
+                    }
+                  />
+                  <p className="self-end text-sm text-[#6b6560]">
+                    {term.dueRule}
+                  </p>
+                </div>
+              ) : (
+                <p key={term.id} className="text-sm text-[#6b6560]">
+                  {term.sequence}. {term.label} · {term.percent}% ·{" "}
+                  {term.dueRule}
+                </p>
+              ),
+            )}
+            {can(user, "MANAGEMENT") && selected.status === "DRAFT" ? (
+              <SecondaryButton
+                icon={Save}
+                type="button"
+                onClick={() => saveTerms()}
+              >
+                {t("buttons.save")}
+              </SecondaryButton>
             ) : null}
           </div>
           {(selected.items ?? []).length === 0 ? (
@@ -1081,7 +1596,23 @@ export function QuotationsPage({ user }: { user: User }) {
             ))}
           </div>
           {can(user, "MANAGEMENT") && selected.status === "DRAFT" ? (
-            <form onSubmit={saveLine} className="grid gap-3 md:grid-cols-3">
+            <PrimaryButton
+              icon={Plus}
+              type="button"
+              onClick={() => {
+                clearLine();
+                setLineOpen(true);
+              }}
+            >
+              {t("buttons.addLine")}
+            </PrimaryButton>
+          ) : null}
+          <FormModal
+            open={lineOpen}
+            title={editingId ? t("buttons.saveLine") : t("buttons.addLine")}
+            onClose={clearLine}
+          >
+            <form onSubmit={saveLine} className="grid gap-3">
               <Field
                 label={t("common.description")}
                 value={description}
@@ -1107,7 +1638,7 @@ export function QuotationsPage({ user }: { user: User }) {
                 {editingId ? t("buttons.saveLine") : t("buttons.addLine")}
               </PrimaryButton>
             </form>
-          ) : null}
+          </FormModal>
         </Card>
       ) : null}
     </div>
@@ -1116,7 +1647,9 @@ export function QuotationsPage({ user }: { user: User }) {
 
 export function ContractsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/contracts");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/contracts");
+  const [createOpen, setCreateOpen] = useState(false);
   const [quotations, setQuotations] = useState<any[]>([]);
   const [quotationId, setQuotationId] = useState("");
   const [scopeSummary, setScopeSummary] = useState(() =>
@@ -1144,12 +1677,37 @@ export function ContractsPage({ user }: { user: User }) {
       setError(tError(err, "common.actionFailed"));
     }
   }
+  async function createContract(event: FormEvent) {
+    event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.create",
+      ))
+    )
+      return;
+    await act("/contracts", { quotationId });
+    setCreateOpen(false);
+  }
   function startEdit(row: any) {
     setEditingId(row.id);
     setScopeSummary(row.scopeSummary || t("defaults.finishingWorks"));
     setPaymentSchedule(row.paymentSchedule || t("defaults.paymentSchedule"));
   }
   async function saveEdit(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/contracts/${id}`, {
         method: "PATCH",
@@ -1170,36 +1728,40 @@ export function ContractsPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "MANAGEMENT") ? (
-        <Card title={t("pages.createContract")} icon={Plus}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void act("/contracts", { quotationId });
-            }}
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-          >
-            <div className="flex-1">
-              <SelectField
-                label={t("pages.quotationsBoq")}
-                value={quotationId}
-                onChange={setQuotationId}
-              >
-                <option value="">{t("pages.quotationsBoq")}</option>
-                {quotations
-                  .filter((q) => q.status === "ACCEPTED")
-                  .map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {shortId(q.id)} · {formatMoney(q.sellTotal)}
-                    </option>
-                  ))}
-              </SelectField>
-            </div>
-            <PrimaryButton icon={Plus} type="submit">
-              {t("buttons.create")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createContract")}
+        </PrimaryButton>
       ) : null}
+      <FormModal
+        open={createOpen}
+        title={t("pages.createContract")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={createContract} className="grid gap-3">
+          <SelectField
+            label={t("pages.quotationsBoq")}
+            value={quotationId}
+            onChange={setQuotationId}
+          >
+            <option value="">{t("pages.quotationsBoq")}</option>
+            {quotations
+              .filter((q) => q.status === "ACCEPTED")
+              .map((q) => (
+                <option key={q.id} value={q.id}>
+                  {shortId(q.id)} · {formatMoney(q.sellTotal)}
+                </option>
+              ))}
+          </SelectField>
+          <PrimaryButton icon={Plus} type="submit">
+            {t("buttons.create")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      <ListToolbar paging={paging} />
       {(rows ?? null) == null ? <LoadingState /> : null}
       {rows && rows.length === 0 ? (
         <EmptyState title={t("empty.noContracts")} icon={ScrollText} />
@@ -1211,65 +1773,82 @@ export function ContractsPage({ user }: { user: User }) {
               <div className="space-y-1">
                 <div className="font-medium">{shortId(row.id)}</div>
                 <div className="text-sm text-[#6b6560]">
-                  {formatMoney(row.totalAmount)}
+                  {t("common.originalAmount")}: {formatMoney(row.totalAmount)}
                 </div>
+                <div className="text-sm text-[#6b6560]">
+                  {t("common.currentAmount")}:{" "}
+                  {formatMoney(row.currentAmount ?? row.totalAmount)}
+                </div>
+                <div className="text-sm text-[#6b6560]">
+                  {t("common.outstanding")}: {formatMoney(row.outstanding)}
+                </div>
+                {(row.installments ?? []).map((item: any) => (
+                  <div key={item.id} className="text-sm text-[#6b6560]">
+                    {item.sequence}. {item.label}:{" "}
+                    {formatMoney(item.paidAmount)} / {formatMoney(item.amount)}{" "}
+                    · {item.status}
+                  </div>
+                ))}
+                {(row.payments ?? [])
+                  .filter(
+                    (payment: any) => payment.status === "PENDING_APPROVAL",
+                  )
+                  .map((payment: any) => (
+                    <div key={payment.id} className="text-sm text-[#6b6560]">
+                      {t("common.pendingPayment")}:{" "}
+                      {formatMoney(payment.amount)}
+                    </div>
+                  ))}
               </div>
               <StatusBadge status={row.status} />
             </div>
             {can(user, "MANAGEMENT") && row.status === "DRAFT" ? (
               <div className="grid gap-3 md:grid-cols-2">
-                {editingId === row.id ? (
-                  <>
-                    <Field
-                      label={t("common.scope")}
-                      value={scopeSummary}
-                      onChange={setScopeSummary}
-                    />
-                    <Field
-                      label={t("common.paymentSchedule")}
-                      value={paymentSchedule}
-                      onChange={setPaymentSchedule}
-                    />
-                    <PrimaryButton
-                      icon={Save}
-                      type="button"
-                      onClick={() => saveEdit(row.id)}
-                    >
-                      {t("buttons.save")}
-                    </PrimaryButton>
-                    <SecondaryButton
-                      icon={X}
-                      type="button"
-                      onClick={() => setEditingId(null)}
-                    >
-                      {t("buttons.close")}
-                    </SecondaryButton>
-                  </>
-                ) : (
-                  <SecondaryButton
-                    icon={Pencil}
-                    type="button"
-                    onClick={() => startEdit(row)}
-                  >
-                    {t("buttons.edit")}
-                  </SecondaryButton>
-                )}
                 <SecondaryButton
                   icon={Pencil}
                   type="button"
-                  onClick={() =>
-                    act(`/contracts/${row.id}/prepare`, {
+                  onClick={() => startEdit(row)}
+                >
+                  {t("buttons.edit")}
+                </SecondaryButton>
+                <SecondaryButton
+                  icon={Pencil}
+                  type="button"
+                  onClick={async () => {
+                    if (
+                      !(await confirmKeys(
+                        confirm,
+                        t,
+                        "confirm.prepareContractTitle",
+                        "confirm.prepareContractBody",
+                        "buttons.prepare",
+                      ))
+                    )
+                      return;
+                    await act(`/contracts/${row.id}/prepare`, {
                       scopeSummary,
                       paymentSchedule,
-                    })
-                  }
+                    });
+                  }}
                 >
                   {t("buttons.prepare")}
                 </SecondaryButton>
                 <SecondaryButton
                   icon={Send}
                   type="button"
-                  onClick={() => act(`/contracts/${row.id}/submit`)}
+                  onClick={async () => {
+                    if (
+                      !(await confirmKeys(
+                        confirm,
+                        t,
+                        "confirm.submitContractTitle",
+                        "confirm.submitContractBody",
+                        "buttons.submit",
+                      ))
+                    )
+                      return;
+                    await act(`/contracts/${row.id}/submit`);
+                  }}
                 >
                   {t("buttons.submit")}
                 </SecondaryButton>
@@ -1279,7 +1858,19 @@ export function ContractsPage({ user }: { user: User }) {
               <SecondaryButton
                 icon={Check}
                 type="button"
-                onClick={() => act(`/contracts/${row.id}/approve`)}
+                onClick={async () => {
+                  if (
+                    !(await confirmKeys(
+                      confirm,
+                      t,
+                      "confirm.approveContractTitle",
+                      "confirm.approveContractBody",
+                      "buttons.approve",
+                    ))
+                  )
+                    return;
+                  await act(`/contracts/${row.id}/approve`);
+                }}
               >
                 {t("buttons.approve")}
               </SecondaryButton>
@@ -1288,13 +1879,31 @@ export function ContractsPage({ user }: { user: User }) {
               <SecondaryButton
                 icon={Check}
                 type="button"
-                onClick={() => act(`/contracts/${row.id}/sign`)}
+                onClick={async () => {
+                  if (
+                    !(await confirmKeys(
+                      confirm,
+                      t,
+                      "confirm.signContractTitle",
+                      "confirm.signContractBody",
+                      "buttons.recordSign",
+                    ))
+                  )
+                    return;
+                  await act(`/contracts/${row.id}/sign`);
+                }}
               >
                 {t("buttons.recordSign")}
               </SecondaryButton>
             ) : null}
             {can(user, "FINANCE_ACCOUNTANT") &&
-            row.status === "AWAITING_INITIAL_PAYMENT" ? (
+            [
+              "CONTRACT_SIGNED",
+              "AWAITING_INITIAL_PAYMENT",
+              "READY_FOR_EXECUTION",
+              "IN_PROGRESS",
+              "COMPLETED",
+            ].includes(row.status) ? (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <Field
                   label={t("common.amount")}
@@ -1304,14 +1913,86 @@ export function ContractsPage({ user }: { user: User }) {
                 <SecondaryButton
                   icon={Wallet}
                   type="button"
-                  onClick={() =>
-                    act(`/contracts/${row.id}/initial-payment`, { amount })
-                  }
+                  onClick={async () => {
+                    if (
+                      !(await confirmKeys(
+                        confirm,
+                        t,
+                        "confirm.recordPaymentTitle",
+                        "confirm.recordPaymentBody",
+                        "buttons.recordPayment",
+                      ))
+                    )
+                      return;
+                    await act(`/contracts/${row.id}/payments`, { amount });
+                  }}
                 >
                   {t("buttons.recordPayment")}
                 </SecondaryButton>
               </div>
             ) : null}
+            {can(user, "MANAGEMENT")
+              ? (row.payments ?? [])
+                  .filter(
+                    (payment: any) => payment.status === "PENDING_APPROVAL",
+                  )
+                  .map((payment: any) => (
+                    <SecondaryButton
+                      key={payment.id}
+                      icon={Check}
+                      type="button"
+                      onClick={async () => {
+                        if (
+                          !(await confirmKeys(
+                            confirm,
+                            t,
+                            "confirm.approvePaymentTitle",
+                            "confirm.approvePaymentBody",
+                            "buttons.approve",
+                          ))
+                        )
+                          return;
+                        await act(
+                          `/contracts/${row.id}/payments/${payment.id}/approve`,
+                        );
+                      }}
+                    >
+                      {t("buttons.approvePayment")}
+                    </SecondaryButton>
+                  ))
+              : null}
+            <FormModal
+              open={editingId === row.id}
+              title={t("buttons.edit")}
+              onClose={() => setEditingId(null)}
+            >
+              <div className="grid gap-3">
+                <Field
+                  label={t("common.scope")}
+                  value={scopeSummary}
+                  onChange={setScopeSummary}
+                />
+                <Field
+                  label={t("common.paymentSchedule")}
+                  value={paymentSchedule}
+                  onChange={setPaymentSchedule}
+                />
+                <PrimaryButton
+                  icon={Save}
+                  type="button"
+                  onClick={() => saveEdit(row.id)}
+                >
+                  {t("buttons.save")}
+                </PrimaryButton>
+                <SecondaryButton
+                  icon={X}
+                  type="button"
+                  onClick={() => setEditingId(null)}
+                >
+                  {t("buttons.close")}
+                </SecondaryButton>
+              </div>
+            </FormModal>
           </Card>
         ))}
       </div>
@@ -1321,7 +2002,9 @@ export function ContractsPage({ user }: { user: User }) {
 
 export function ProjectsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/projects");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/projects");
+  const [createOpen, setCreateOpen] = useState(false);
   const [contracts, setContracts] = useState<any[]>([]);
   const [contractId, setContractId] = useState("");
   const [name, setName] = useState("");
@@ -1335,11 +2018,22 @@ export function ProjectsPage({ user }: { user: User }) {
   }, [user.role]);
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.openProject",
+      ))
+    )
+      return;
     try {
       await api("/projects", {
         method: "POST",
         body: JSON.stringify({ contractId, name }),
       });
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.createFailed"));
@@ -1352,6 +2046,16 @@ export function ProjectsPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/projects/${editing.id}`, {
         method: "PATCH",
@@ -1372,36 +2076,51 @@ export function ProjectsPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "MANAGEMENT") ? (
-        <Card title={t("pages.openProject")} icon={Plus}>
-          <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
-            <SelectField
-              label={t("pages.contracts")}
-              value={contractId}
-              onChange={setContractId}
-            >
-              <option value="">{t("pages.contracts")}</option>
-              {contracts
-                .filter(
-                  (c) =>
-                    c.status === "READY_FOR_EXECUTION" ||
-                    c.status === "IN_PROGRESS",
-                )
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {shortId(c.id)} · {tStatus(c.status)}
-                  </option>
-                ))}
-            </SelectField>
-            <Field label={t("common.name")} value={name} onChange={setName} />
-            <PrimaryButton icon={Plus} type="submit">
-              {t("buttons.openProject")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.openProject")}
+        </PrimaryButton>
       ) : null}
-      {editing && can(user, "MANAGEMENT") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      <FormModal
+        open={createOpen}
+        title={t("pages.openProject")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("pages.contracts")}
+            value={contractId}
+            onChange={setContractId}
+          >
+            <option value="">{t("pages.contracts")}</option>
+            {contracts
+              .filter(
+                (c) =>
+                  c.status === "READY_FOR_EXECUTION" ||
+                  c.status === "IN_PROGRESS",
+              )
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {shortId(c.id)} · {tStatus(c.status)}
+                </option>
+              ))}
+          </SelectField>
+          <Field label={t("common.name")} value={name} onChange={setName} />
+          <PrimaryButton icon={Plus} type="submit">
+            {t("buttons.openProject")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      {can(user, "MANAGEMENT") ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.name")}
               value={editName}
@@ -1418,10 +2137,11 @@ export function ProjectsPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noProjects")}
         emptyIcon={FolderKanban}
         columns={[
@@ -1460,11 +2180,19 @@ export function ProjectsPage({ user }: { user: User }) {
 
 export function WorkItemsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/work-items");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/work-items");
+  const [createOpen, setCreateOpen] = useState(false);
   const [projects, setProjects] = useState<any[]>([]);
   const [projectId, setProjectId] = useState("");
   const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("GENERAL");
   const [workerId, setWorkerId] = useState("");
+  const {
+    rows: tasks,
+    reload: reloadTasks,
+    paging: tasksPaging,
+  } = useRows("/corrective-tasks");
   const [editing, setEditing] = useState<any | null>(null);
   const [editTitle, setEditTitle] = useState("");
   useEffect(() => {
@@ -1476,17 +2204,38 @@ export function WorkItemsPage({ user }: { user: User }) {
     projects.find((p) => p.id === id)?.name ?? shortId(id);
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.createWorkItem",
+      ))
+    )
+      return;
     try {
       await api("/work-items", {
         method: "POST",
-        body: JSON.stringify({ projectId, title }),
+        body: JSON.stringify({ projectId, title, category }),
       });
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.createFailed"));
     }
   }
   async function assign(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.assignWorkTitle",
+        "confirm.assignWorkBody",
+        "buttons.assign",
+      ))
+    )
+      return;
     try {
       await api(`/work-items/${id}/assign`, {
         method: "POST",
@@ -1498,12 +2247,38 @@ export function WorkItemsPage({ user }: { user: User }) {
     }
   }
   async function status(id: string, next: string) {
+    const confirmed =
+      next === "IN_PROGRESS"
+        ? await confirmKeys(
+            confirm,
+            t,
+            "confirm.startWorkTitle",
+            "confirm.startWorkBody",
+            "buttons.start",
+          )
+        : next === "PENDING_INSPECTION"
+          ? await confirmKeys(
+              confirm,
+              t,
+              "confirm.submitWorkTitle",
+              "confirm.submitWorkBody",
+              "buttons.submitInspection",
+            )
+          : await confirmKeys(
+              confirm,
+              t,
+              "confirm.completeWorkTitle",
+              "confirm.completeWorkBody",
+              "buttons.complete",
+            );
+    if (!confirmed) return;
     try {
       await api(`/work-items/${id}/status`, {
         method: "POST",
         body: JSON.stringify({ status: next }),
       });
       await reload();
+      await reloadTasks();
     } catch (err) {
       setError(tError(err, "common.actionFailed"));
     }
@@ -1515,6 +2290,16 @@ export function WorkItemsPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/work-items/${editing.id}`, {
         method: "PATCH",
@@ -1535,39 +2320,63 @@ export function WorkItemsPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "MANAGEMENT") ? (
-        <Card title={t("pages.createAndAssign")} icon={Plus}>
-          <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
-            <SelectField
-              label={t("common.project")}
-              value={projectId}
-              onChange={setProjectId}
-            >
-              <option value="">{t("common.project")}</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-            <Field
-              label={t("common.title")}
-              value={title}
-              onChange={setTitle}
-            />
-            <Field
-              label={t("common.workerUserId")}
-              value={workerId}
-              onChange={setWorkerId}
-            />
-            <PrimaryButton icon={Plus} type="submit">
-              {t("buttons.createWorkItem")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createAndAssign")}
+        </PrimaryButton>
       ) : null}
-      {editing && can(user, "MANAGEMENT") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      <FormModal
+        open={createOpen}
+        title={t("pages.createAndAssign")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("common.project")}
+            value={projectId}
+            onChange={setProjectId}
+          >
+            <option value="">{t("common.project")}</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+          <Field label={t("common.title")} value={title} onChange={setTitle} />
+          <SelectField
+            label={t("common.category")}
+            value={category}
+            onChange={setCategory}
+          >
+            <option value="GENERAL">{t("workCategories.GENERAL")}</option>
+            <option value="ELECTRICAL">{t("workCategories.ELECTRICAL")}</option>
+            <option value="PLUMBING">{t("workCategories.PLUMBING")}</option>
+            <option value="CONCEALMENT">
+              {t("workCategories.CONCEALMENT")}
+            </option>
+            <option value="FINISHING">{t("workCategories.FINISHING")}</option>
+          </SelectField>
+          <Field
+            label={t("common.workerUserId")}
+            value={workerId}
+            onChange={setWorkerId}
+          />
+          <PrimaryButton icon={Plus} type="submit">
+            {t("buttons.createWorkItem")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      {can(user, "MANAGEMENT") ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.title")}
               value={editTitle}
@@ -1584,16 +2393,21 @@ export function WorkItemsPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noWorkItems")}
         emptyIcon={Hammer}
         columns={[
           {
             header: t("common.title"),
             render: (row) => <span className="font-medium">{row.title}</span>,
+          },
+          {
+            header: t("common.category"),
+            render: (row) => t(`workCategories.${row.category ?? "GENERAL"}`),
           },
           {
             header: t("common.project"),
@@ -1634,8 +2448,11 @@ export function WorkItemsPage({ user }: { user: User }) {
                     {t("buttons.complete")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "EXECUTION_TEAM_WORKER") &&
-                row.status === "READY" ? (
+                {(can(user, "EXECUTION_TEAM_WORKER") ||
+                  can(user, "MANAGEMENT")) &&
+                (row.status === "READY" ||
+                  row.status === "REJECTED" ||
+                  row.status === "REWORK_REQUIRED") ? (
                   <SecondaryButton
                     icon={Hammer}
                     type="button"
@@ -1644,7 +2461,8 @@ export function WorkItemsPage({ user }: { user: User }) {
                     {t("buttons.start")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "EXECUTION_TEAM_WORKER") &&
+                {(can(user, "EXECUTION_TEAM_WORKER") ||
+                  can(user, "MANAGEMENT")) &&
                 row.status === "IN_PROGRESS" ? (
                   <SecondaryButton
                     icon={ClipboardCheck}
@@ -1659,13 +2477,67 @@ export function WorkItemsPage({ user }: { user: User }) {
           },
         ]}
       />
+      <DataTable
+        rows={tasks}
+        paging={tasksPaging}
+        empty={t("empty.noCorrectiveTasks")}
+        emptyIcon={ClipboardCheck}
+        columns={[
+          {
+            header: t("pages.correctiveTasks"),
+            render: (row) => <span className="font-medium">{row.title}</span>,
+          },
+          {
+            header: t("common.status"),
+            render: (row) => <StatusBadge status={row.status} />,
+          },
+          {
+            header: t("common.actions"),
+            render: (row) =>
+              row.status === "OPEN" &&
+              (can(user, "MANAGEMENT") ||
+                can(user, "EXECUTION_TEAM_WORKER")) ? (
+                <SecondaryButton
+                  icon={Check}
+                  type="button"
+                  onClick={async () => {
+                    if (
+                      !(await confirmKeys(
+                        confirm,
+                        t,
+                        "confirm.completeCorrectiveTitle",
+                        "confirm.completeCorrectiveBody",
+                        "buttons.complete",
+                      ))
+                    )
+                      return;
+                    try {
+                      await api(`/corrective-tasks/${row.id}/complete`, {
+                        method: "POST",
+                      });
+                      await reloadTasks();
+                    } catch (err) {
+                      setError(tError(err, "common.actionFailed"));
+                    }
+                  }}
+                >
+                  {t("buttons.complete")}
+                </SecondaryButton>
+              ) : (
+                "—"
+              ),
+          },
+        ]}
+      />
     </div>
   );
 }
 
 export function DailyReportsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/daily-reports");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/daily-reports");
+  const [createOpen, setCreateOpen] = useState(false);
   const [projects, setProjects] = useState<any[]>([]);
   const [projectId, setProjectId] = useState("");
   const [summary, setSummary] = useState("");
@@ -1680,6 +2552,16 @@ export function DailyReportsPage({ user }: { user: User }) {
     projects.find((p) => p.id === id)?.name ?? shortId(id);
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.saveReport",
+      ))
+    )
+      return;
     try {
       await api("/daily-reports", {
         method: "POST",
@@ -1689,6 +2571,7 @@ export function DailyReportsPage({ user }: { user: User }) {
           summary,
         }),
       });
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.saveFailed"));
@@ -1701,6 +2584,16 @@ export function DailyReportsPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/daily-reports/${editing.id}`, {
         method: "PATCH",
@@ -1721,34 +2614,49 @@ export function DailyReportsPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "MANAGEMENT", "EXECUTION_TEAM_WORKER") ? (
-        <Card title={t("pages.writeDailyReport")} icon={Plus}>
-          <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
-            <SelectField
-              label={t("common.project")}
-              value={projectId}
-              onChange={setProjectId}
-            >
-              <option value="">{t("common.project")}</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-            <Field
-              label={t("common.summary")}
-              value={summary}
-              onChange={setSummary}
-            />
-            <PrimaryButton icon={Save} type="submit">
-              {t("buttons.saveReport")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.writeDailyReport")}
+        </PrimaryButton>
       ) : null}
-      {editing && can(user, "MANAGEMENT", "EXECUTION_TEAM_WORKER") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      <FormModal
+        open={createOpen}
+        title={t("pages.writeDailyReport")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("common.project")}
+            value={projectId}
+            onChange={setProjectId}
+          >
+            <option value="">{t("common.project")}</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+          <Field
+            label={t("common.summary")}
+            value={summary}
+            onChange={setSummary}
+          />
+          <PrimaryButton icon={Save} type="submit">
+            {t("buttons.saveReport")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      {can(user, "MANAGEMENT", "EXECUTION_TEAM_WORKER") ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.summary")}
               value={editSummary}
@@ -1765,10 +2673,11 @@ export function DailyReportsPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noDailyReports")}
         emptyIcon={FileText}
         columns={[
@@ -1804,9 +2713,21 @@ export function DailyReportsPage({ user }: { user: User }) {
 
 export function ProcurementPage({ user }: { user: User }) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const purchases = useRows("/procurement");
   const expenses = useRows("/expenses");
   const stock = useRows("/stock");
+  const receipts = useRows("/receipts");
+  const usage = useRows("/material-usage");
+  const substitutions = useRows("/substitutions");
+  const [purchaseOpen, setPurchaseOpen] = useState(false);
+  const [stockOpen, setStockOpen] = useState(false);
+  const [expenseOpen, setExpenseOpen] = useState(false);
+  const [receiveFor, setReceiveFor] = useState<any | null>(null);
+  const [inspectFor, setInspectFor] = useState<any | null>(null);
+  const [amendFor, setAmendFor] = useState<any | null>(null);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [subOpen, setSubOpen] = useState(false);
   const [amount, setAmount] = useState("100.00");
   const [description, setDescription] = useState(() =>
     t("defaults.siteExpense"),
@@ -1814,6 +2735,17 @@ export function ProcurementPage({ user }: { user: User }) {
   const [sku, setSku] = useState("PAINT-01");
   const [stockName, setStockName] = useState(() => t("defaults.paint"));
   const [qty, setQty] = useState("10");
+  const [unit, setUnit] = useState("pcs");
+  const [unitPrice, setUnitPrice] = useState("10.00");
+  const [receiveQty, setReceiveQty] = useState("1");
+  const [amendQty, setAmendQty] = useState("1");
+  const [amendReason, setAmendReason] = useState("");
+  const [projects, setProjects] = useState<any[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [usageStockId, setUsageStockId] = useState("");
+  const [fromStockId, setFromStockId] = useState("");
+  const [toStockId, setToStockId] = useState("");
+  const [subReason, setSubReason] = useState("");
   const [editingPurchase, setEditingPurchase] = useState<any | null>(null);
   const [editPurchaseAmount, setEditPurchaseAmount] = useState("");
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
@@ -1822,6 +2754,11 @@ export function ProcurementPage({ user }: { user: User }) {
   const [editingStock, setEditingStock] = useState<any | null>(null);
   const [editStockName, setEditStockName] = useState("");
   const [editStockUnit, setEditStockUnit] = useState("");
+  useEffect(() => {
+    api<any[]>("/projects")
+      .then(setProjects)
+      .catch(() => undefined);
+  }, []);
   async function run(path: string, body?: object) {
     try {
       await api(path, {
@@ -1832,6 +2769,9 @@ export function ProcurementPage({ user }: { user: User }) {
         purchases.reload(),
         expenses.reload(),
         stock.reload(),
+        receipts.reload(),
+        usage.reload(),
+        substitutions.reload(),
       ]);
     } catch (err) {
       purchases.setError(tError(err, "common.actionFailed"));
@@ -1840,6 +2780,16 @@ export function ProcurementPage({ user }: { user: User }) {
   async function savePurchase(event: FormEvent) {
     event.preventDefault();
     if (!editingPurchase) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/procurement/${editingPurchase.id}`, {
         method: "PATCH",
@@ -1854,6 +2804,16 @@ export function ProcurementPage({ user }: { user: User }) {
   async function saveExpense(event: FormEvent) {
     event.preventDefault();
     if (!editingExpense) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/expenses/${editingExpense.id}`, {
         method: "PATCH",
@@ -1871,6 +2831,16 @@ export function ProcurementPage({ user }: { user: User }) {
   async function saveStock(event: FormEvent) {
     event.preventDefault();
     if (!editingStock) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/stock/${editingStock.id}`, {
         method: "PATCH",
@@ -1890,74 +2860,165 @@ export function ProcurementPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={purchases.error} />
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
-        <>
-          <Card title={t("pages.createPurchase")} icon={Plus}>
+      <div className="flex flex-wrap gap-2">
+        {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+          <>
             <PrimaryButton
               icon={Plus}
               type="button"
-              onClick={() => run("/procurement", { totalAmount: amount })}
+              onClick={() => setPurchaseOpen(true)}
             >
-              {t("buttons.createDraftPurchase")}
+              {t("pages.createPurchase")}
             </PrimaryButton>
-          </Card>
-          <Card title={t("pages.createStockItem")} icon={Boxes}>
-            <div className="grid gap-3 md:grid-cols-3">
-              <Field label={t("common.sku")} value={sku} onChange={setSku} />
-              <Field
-                label={t("common.name")}
-                value={stockName}
-                onChange={setStockName}
-              />
-              <Field
-                label={t("common.quantity")}
-                value={qty}
-                onChange={setQty}
-              />
-              <PrimaryButton
-                icon={Save}
-                type="button"
-                onClick={() =>
-                  run("/stock", {
-                    sku,
-                    name: stockName,
-                    quantity: qty,
-                    unit: "pcs",
-                  })
-                }
-              >
-                {t("buttons.saveStock")}
-              </PrimaryButton>
-            </div>
-          </Card>
-        </>
-      ) : null}
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER", "FINANCE_ACCOUNTANT") ? (
-        <Card title={t("pages.createExpense")} icon={Wallet}>
-          <div className="grid gap-3 md:grid-cols-2">
-            <Field
-              label={t("common.amount")}
-              value={amount}
-              onChange={setAmount}
-            />
-            <Field
-              label={t("common.description")}
-              value={description}
-              onChange={setDescription}
-            />
             <PrimaryButton
-              icon={Save}
+              icon={Boxes}
               type="button"
-              onClick={() => run("/expenses", { amount, description })}
+              onClick={() => setStockOpen(true)}
             >
-              {t("buttons.saveExpense")}
+              {t("pages.createStockItem")}
             </PrimaryButton>
-          </div>
-        </Card>
-      ) : null}
-      {editingPurchase && can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={savePurchase} className="grid gap-3 md:grid-cols-2">
+          </>
+        ) : null}
+        {can(user, "QUALITY_PROCUREMENT_ENGINEER", "FINANCE_ACCOUNTANT") ? (
+          <PrimaryButton
+            icon={Wallet}
+            type="button"
+            onClick={() => setExpenseOpen(true)}
+          >
+            {t("pages.createExpense")}
+          </PrimaryButton>
+        ) : null}
+      </div>
+      <FormModal
+        open={purchaseOpen}
+        title={t("pages.createPurchase")}
+        onClose={() => setPurchaseOpen(false)}
+      >
+        <div className="grid gap-3">
+          <Field label={t("common.sku")} value={sku} onChange={setSku} />
+          <Field
+            label={t("common.name")}
+            value={stockName}
+            onChange={setStockName}
+          />
+          <Field label={t("common.quantity")} value={qty} onChange={setQty} />
+          <Field label={t("common.unit")} value={unit} onChange={setUnit} />
+          <Field
+            label={t("common.unitPrice")}
+            value={unitPrice}
+            onChange={setUnitPrice}
+          />
+          <PrimaryButton
+            icon={Plus}
+            type="button"
+            onClick={async () => {
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.saveCreateTitle",
+                  "confirm.saveCreateBody",
+                  "buttons.createDraftPurchase",
+                ))
+              )
+                return;
+              await run("/procurement", {
+                lines: [
+                  { sku, name: stockName, unit, quantity: qty, unitPrice },
+                ],
+              });
+              setPurchaseOpen(false);
+            }}
+          >
+            {t("buttons.createDraftPurchase")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      <FormModal
+        open={stockOpen}
+        title={t("pages.createStockItem")}
+        onClose={() => setStockOpen(false)}
+      >
+        <div className="grid gap-3">
+          <Field label={t("common.sku")} value={sku} onChange={setSku} />
+          <Field
+            label={t("common.name")}
+            value={stockName}
+            onChange={setStockName}
+          />
+          <Field label={t("common.quantity")} value={qty} onChange={setQty} />
+          <PrimaryButton
+            icon={Save}
+            type="button"
+            onClick={async () => {
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.saveCreateTitle",
+                  "confirm.saveCreateBody",
+                  "buttons.saveStock",
+                ))
+              )
+                return;
+              await run("/stock", {
+                sku,
+                name: stockName,
+                quantity: qty,
+                unit: "pcs",
+              });
+              setStockOpen(false);
+            }}
+          >
+            {t("buttons.saveStock")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      <FormModal
+        open={expenseOpen}
+        title={t("pages.createExpense")}
+        onClose={() => setExpenseOpen(false)}
+      >
+        <div className="grid gap-3">
+          <Field
+            label={t("common.amount")}
+            value={amount}
+            onChange={setAmount}
+          />
+          <Field
+            label={t("common.description")}
+            value={description}
+            onChange={setDescription}
+          />
+          <PrimaryButton
+            icon={Save}
+            type="button"
+            onClick={async () => {
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.saveCreateTitle",
+                  "confirm.saveCreateBody",
+                  "buttons.saveExpense",
+                ))
+              )
+                return;
+              await run("/expenses", { amount, description });
+              setExpenseOpen(false);
+            }}
+          >
+            {t("buttons.saveExpense")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+        <FormModal
+          open={Boolean(editingPurchase)}
+          title={t("buttons.edit")}
+          onClose={() => setEditingPurchase(null)}
+        >
+          <form onSubmit={savePurchase} className="grid gap-3">
             <Field
               label={t("common.amount")}
               value={editPurchaseAmount}
@@ -1974,11 +3035,12 @@ export function ProcurementPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <h2 className="text-base font-semibold">{t("pages.purchases")}</h2>
       <DataTable
         rows={purchases.rows}
+        paging={purchases.paging}
         empty={t("empty.noPurchases")}
         emptyIcon={ShoppingCart}
         columns={[
@@ -1990,6 +3052,16 @@ export function ProcurementPage({ user }: { user: User }) {
             header: t("common.amount"),
             render: (row) =>
               `${row.totalAmount ?? "—"} ${row.currency ?? ""}`.trim(),
+          },
+          {
+            header: t("pages.purchaseLines"),
+            render: (row) =>
+              (row.lines ?? [])
+                .map(
+                  (line: any) =>
+                    `${line.sku} ${line.receivedQty}/${line.quantity} ${line.unit}`,
+                )
+                .join(", ") || "—",
           },
           {
             header: t("common.actions"),
@@ -2013,7 +3085,19 @@ export function ProcurementPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Send}
                     type="button"
-                    onClick={() => run(`/procurement/${row.id}/submit`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.submitPurchaseTitle",
+                          "confirm.submitPurchaseBody",
+                          "buttons.submit",
+                        ))
+                      )
+                        return;
+                      await run(`/procurement/${row.id}/submit`);
+                    }}
                   >
                     {t("buttons.submit")}
                   </SecondaryButton>
@@ -2023,7 +3107,19 @@ export function ProcurementPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Check}
                     type="button"
-                    onClick={() => run(`/procurement/${row.id}/approve`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.approvePurchaseTitle",
+                          "confirm.approvePurchaseBody",
+                          "buttons.approve",
+                        ))
+                      )
+                        return;
+                      await run(`/procurement/${row.id}/approve`);
+                    }}
                   >
                     {t("buttons.approve")}
                   </SecondaryButton>
@@ -2033,37 +3129,98 @@ export function ProcurementPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Wallet}
                     type="button"
-                    onClick={() => run(`/procurement/${row.id}/pay`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.payPurchaseTitle",
+                          "confirm.payPurchaseBody",
+                          "buttons.pay",
+                        ))
+                      )
+                        return;
+                      await run(`/procurement/${row.id}/pay`);
+                    }}
                   >
                     {t("buttons.pay")}
                   </SecondaryButton>
                 ) : null}
                 {can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
-                row.status === "ORDERED" ? (
+                (row.status === "ORDERED" ||
+                  row.status === "PARTIALLY_RECEIVED") &&
+                (row.lines ?? []).some(
+                  (line: any) => Number(line.remainingQty ?? 0) > 0,
+                ) ? (
                   <SecondaryButton
                     icon={Package}
                     type="button"
-                    onClick={() =>
-                      run(`/procurement/${row.id}/receive`, {
-                        sku,
-                        name: stockName,
-                        quantity: qty,
-                        unit: "pcs",
-                      })
-                    }
+                    onClick={() => {
+                      const line = (row.lines ?? [])[0];
+                      setReceiveQty(String(line?.remainingQty ?? "1"));
+                      setReceiveFor(row);
+                    }}
                   >
                     {t("buttons.receive")}
                   </SecondaryButton>
                 ) : null}
+                {can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
+                [
+                  "APPROVED",
+                  "ORDERED",
+                  "PARTIALLY_RECEIVED",
+                  "RECEIVED",
+                ].includes(row.status) ? (
+                  <SecondaryButton
+                    icon={Plus}
+                    type="button"
+                    onClick={() => {
+                      setAmendQty("1");
+                      setAmendReason("");
+                      setAmendFor(row);
+                    }}
+                  >
+                    {t("pages.amendment")}
+                  </SecondaryButton>
+                ) : null}
+                {can(user, "MANAGEMENT")
+                  ? (row.amendments ?? [])
+                      .filter((item: any) => item.status === "PENDING_APPROVAL")
+                      .map((item: any) => (
+                        <SecondaryButton
+                          key={item.id}
+                          icon={Check}
+                          type="button"
+                          onClick={async () => {
+                            if (
+                              !(await confirmKeys(
+                                confirm,
+                                t,
+                                "confirm.approveAmendmentTitle",
+                                "confirm.approveAmendmentBody",
+                                "buttons.approve",
+                              ))
+                            )
+                              return;
+                            await run(`/amendments/${item.id}/approve`);
+                          }}
+                        >
+                          {t("buttons.approve")}
+                        </SecondaryButton>
+                      ))
+                  : null}
               </ActionRow>
             ),
           },
         ]}
       />
-      {editingExpense &&
-      can(user, "QUALITY_PROCUREMENT_ENGINEER", "FINANCE_ACCOUNTANT") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveExpense} className="grid gap-3 md:grid-cols-2">
+      {can(user, "QUALITY_PROCUREMENT_ENGINEER", "FINANCE_ACCOUNTANT") ? (
+        <FormModal
+          open={Boolean(editingExpense)}
+          title={t("buttons.edit")}
+          onClose={() => setEditingExpense(null)}
+        >
+          <form onSubmit={saveExpense} className="grid gap-3">
             <Field
               label={t("common.amount")}
               value={editExpenseAmount}
@@ -2085,11 +3242,12 @@ export function ProcurementPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <h2 className="text-base font-semibold">{t("pages.expenses")}</h2>
       <DataTable
         rows={expenses.rows}
+        paging={expenses.paging}
         empty={t("empty.noExpenses")}
         emptyIcon={Wallet}
         columns={[
@@ -2139,7 +3297,19 @@ export function ProcurementPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Send}
                     type="button"
-                    onClick={() => run(`/expenses/${row.id}/submit`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.submitExpenseTitle",
+                          "confirm.submitExpenseBody",
+                          "buttons.submit",
+                        ))
+                      )
+                        return;
+                      await run(`/expenses/${row.id}/submit`);
+                    }}
                   >
                     {t("buttons.submit")}
                   </SecondaryButton>
@@ -2149,7 +3319,19 @@ export function ProcurementPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Check}
                     type="button"
-                    onClick={() => run(`/expenses/${row.id}/approve`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.approveExpenseTitle",
+                          "confirm.approveExpenseBody",
+                          "buttons.approve",
+                        ))
+                      )
+                        return;
+                      await run(`/expenses/${row.id}/approve`);
+                    }}
                   >
                     {t("buttons.approve")}
                   </SecondaryButton>
@@ -2159,7 +3341,19 @@ export function ProcurementPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Wallet}
                     type="button"
-                    onClick={() => run(`/expenses/${row.id}/pay`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.payExpenseTitle",
+                          "confirm.payExpenseBody",
+                          "buttons.pay",
+                        ))
+                      )
+                        return;
+                      await run(`/expenses/${row.id}/pay`);
+                    }}
                   >
                     {t("buttons.pay")}
                   </SecondaryButton>
@@ -2169,9 +3363,13 @@ export function ProcurementPage({ user }: { user: User }) {
           },
         ]}
       />
-      {editingStock && can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveStock} className="grid gap-3 md:grid-cols-2">
+      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+        <FormModal
+          open={Boolean(editingStock)}
+          title={t("buttons.edit")}
+          onClose={() => setEditingStock(null)}
+        >
+          <form onSubmit={saveStock} className="grid gap-3">
             <Field
               label={t("common.name")}
               value={editStockName}
@@ -2193,11 +3391,12 @@ export function ProcurementPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <h2 className="text-base font-semibold">{t("pages.stock")}</h2>
       <DataTable
         rows={stock.rows}
+        paging={stock.paging}
         empty={t("empty.noStock")}
         emptyIcon={Boxes}
         columns={[
@@ -2227,26 +3426,423 @@ export function ProcurementPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Plus}
                     type="button"
-                    onClick={() =>
-                      run(`/stock/${row.id}/move`, {
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.receiveStockTitle",
+                          "confirm.receiveStockBody",
+                          "buttons.receiveOne",
+                        ))
+                      )
+                        return;
+                      await run(`/stock/${row.id}/move`, {
                         direction: "IN",
                         quantity: "1",
-                      })
-                    }
+                      });
+                    }}
                   >
                     {t("buttons.receiveOne")}
                   </SecondaryButton>
                   <SecondaryButton
                     icon={Package}
                     type="button"
-                    onClick={() =>
-                      run(`/stock/${row.id}/move`, {
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.issueStockTitle",
+                          "confirm.issueStockBody",
+                          "buttons.issueOne",
+                        ))
+                      )
+                        return;
+                      await run(`/stock/${row.id}/move`, {
                         direction: "OUT",
                         quantity: "1",
-                      })
-                    }
+                      });
+                    }}
                   >
                     {t("buttons.issueOne")}
+                  </SecondaryButton>
+                </ActionRow>
+              ) : (
+                "—"
+              ),
+          },
+        ]}
+      />
+      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+        <div className="flex flex-wrap gap-2">
+          <PrimaryButton
+            icon={Plus}
+            type="button"
+            onClick={() => setUsageOpen(true)}
+          >
+            {t("pages.recordUsage")}
+          </PrimaryButton>
+          <PrimaryButton
+            icon={Plus}
+            type="button"
+            onClick={() => setSubOpen(true)}
+          >
+            {t("pages.requestSubstitution")}
+          </PrimaryButton>
+        </div>
+      ) : null}
+      <FormModal
+        open={Boolean(receiveFor)}
+        title={t("buttons.receive")}
+        onClose={() => setReceiveFor(null)}
+      >
+        <div className="grid gap-3">
+          <Field
+            label={t("common.quantity")}
+            value={receiveQty}
+            onChange={setReceiveQty}
+          />
+          <PrimaryButton
+            icon={Package}
+            type="button"
+            onClick={async () => {
+              const line = (receiveFor?.lines ?? [])[0];
+              if (!line) return;
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.receivePurchaseTitle",
+                  "confirm.receivePurchaseBody",
+                  "buttons.receive",
+                ))
+              )
+                return;
+              await run(`/procurement/${receiveFor.id}/receive`, {
+                lines: [{ purchaseLineId: line.id, quantity: receiveQty }],
+              });
+              setReceiveFor(null);
+            }}
+          >
+            {t("buttons.receive")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      <FormModal
+        open={Boolean(inspectFor)}
+        title={t("pages.inspectReceipt")}
+        onClose={() => setInspectFor(null)}
+      >
+        <div className="grid gap-3">
+          <p className="text-sm text-[#5c564e]">
+            {t("pages.inspectReceiptHelp")}
+          </p>
+          <PrimaryButton
+            icon={Check}
+            type="button"
+            onClick={async () => {
+              if (!inspectFor) return;
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.inspectReceiptTitle",
+                  "confirm.inspectReceiptBody",
+                  "buttons.inspect",
+                ))
+              )
+                return;
+              await run(`/receipts/${inspectFor.id}/inspect`, {
+                lines: (inspectFor.lines ?? []).map((line: any) => ({
+                  receiptLineId: line.id,
+                  acceptedQty: String(line.quantity),
+                  rejectedQty: "0",
+                })),
+              });
+              setInspectFor(null);
+            }}
+          >
+            {t("buttons.inspect")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      <FormModal
+        open={Boolean(amendFor)}
+        title={t("pages.amendment")}
+        onClose={() => setAmendFor(null)}
+      >
+        <div className="grid gap-3">
+          <Field
+            label={t("common.quantity")}
+            value={amendQty}
+            onChange={setAmendQty}
+          />
+          <Field
+            label={t("common.reason")}
+            value={amendReason}
+            onChange={setAmendReason}
+          />
+          <PrimaryButton
+            icon={Plus}
+            type="button"
+            onClick={async () => {
+              const line = (amendFor?.lines ?? [])[0];
+              if (!line || !amendReason.trim()) return;
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.saveCreateTitle",
+                  "confirm.saveCreateBody",
+                  "buttons.save",
+                ))
+              )
+                return;
+              await run(`/procurement/${amendFor.id}/amendments`, {
+                reason: amendReason,
+                lines: [{ purchaseLineId: line.id, extraQuantity: amendQty }],
+              });
+              setAmendFor(null);
+            }}
+          >
+            {t("buttons.save")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      <FormModal
+        open={usageOpen}
+        title={t("pages.recordUsage")}
+        onClose={() => setUsageOpen(false)}
+      >
+        <div className="grid gap-3">
+          <SelectField
+            label={t("common.project")}
+            value={projectId}
+            onChange={setProjectId}
+          >
+            <option value="">{t("common.project")}</option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label={t("pages.stock")}
+            value={usageStockId}
+            onChange={setUsageStockId}
+          >
+            <option value="">{t("pages.stock")}</option>
+            {(stock.rows ?? []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.sku} · {item.name}
+              </option>
+            ))}
+          </SelectField>
+          <Field label={t("common.quantity")} value={qty} onChange={setQty} />
+          <PrimaryButton
+            icon={Save}
+            type="button"
+            onClick={async () => {
+              if (!projectId || !usageStockId) return;
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.recordUsageTitle",
+                  "confirm.recordUsageBody",
+                  "buttons.save",
+                ))
+              )
+                return;
+              await run("/material-usage", {
+                projectId,
+                stockItemId: usageStockId,
+                quantity: qty,
+              });
+              setUsageOpen(false);
+            }}
+          >
+            {t("buttons.save")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      <FormModal
+        open={subOpen}
+        title={t("pages.requestSubstitution")}
+        onClose={() => setSubOpen(false)}
+      >
+        <div className="grid gap-3">
+          <SelectField
+            label={t("common.project")}
+            value={projectId}
+            onChange={setProjectId}
+          >
+            <option value="">{t("common.project")}</option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label={t("pages.fromMaterial")}
+            value={fromStockId}
+            onChange={setFromStockId}
+          >
+            <option value="">{t("pages.fromMaterial")}</option>
+            {(stock.rows ?? []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.sku} · {item.name}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label={t("pages.toMaterial")}
+            value={toStockId}
+            onChange={setToStockId}
+          >
+            <option value="">{t("pages.toMaterial")}</option>
+            {(stock.rows ?? []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.sku} · {item.name}
+              </option>
+            ))}
+          </SelectField>
+          <Field label={t("common.quantity")} value={qty} onChange={setQty} />
+          <Field
+            label={t("common.reason")}
+            value={subReason}
+            onChange={setSubReason}
+          />
+          <PrimaryButton
+            icon={Save}
+            type="button"
+            onClick={async () => {
+              if (!projectId || !fromStockId || !toStockId || !subReason.trim())
+                return;
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.saveCreateTitle",
+                  "confirm.saveCreateBody",
+                  "buttons.save",
+                ))
+              )
+                return;
+              await run("/substitutions", {
+                projectId,
+                fromStockItemId: fromStockId,
+                toStockItemId: toStockId,
+                quantity: qty,
+                reason: subReason,
+              });
+              setSubOpen(false);
+            }}
+          >
+            {t("buttons.save")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      <h2 className="text-base font-semibold">{t("pages.receipts")}</h2>
+      <DataTable
+        rows={receipts.rows}
+        paging={receipts.paging}
+        empty={t("empty.noReceipts")}
+        emptyIcon={Package}
+        columns={[
+          {
+            header: t("common.status"),
+            render: (row) => <StatusBadge status={row.status} />,
+          },
+          {
+            header: t("common.quantity"),
+            render: (row) =>
+              (row.lines ?? [])
+                .map((line: any) => String(line.quantity))
+                .join(", "),
+          },
+          {
+            header: t("common.actions"),
+            render: (row) =>
+              can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
+              row.status === "PENDING_INSPECTION" ? (
+                <SecondaryButton
+                  icon={Check}
+                  type="button"
+                  onClick={() => setInspectFor(row)}
+                >
+                  {t("buttons.inspect")}
+                </SecondaryButton>
+              ) : (
+                "—"
+              ),
+          },
+        ]}
+      />
+      <h2 className="text-base font-semibold">{t("pages.materialUsage")}</h2>
+      <DataTable
+        rows={usage.rows}
+        paging={usage.paging}
+        empty={t("empty.noUsage")}
+        emptyIcon={Boxes}
+        columns={[
+          {
+            header: t("common.project"),
+            render: (row) => row.project?.name ?? shortId(row.projectId),
+          },
+          {
+            header: t("pages.stock"),
+            render: (row) => row.stockItem?.sku ?? shortId(row.stockItemId),
+          },
+          {
+            header: t("common.quantity"),
+            render: (row) => String(row.quantity),
+          },
+        ]}
+      />
+      <h2 className="text-base font-semibold">{t("pages.substitutions")}</h2>
+      <DataTable
+        rows={substitutions.rows}
+        paging={substitutions.paging}
+        empty={t("empty.noSubstitutions")}
+        emptyIcon={Boxes}
+        columns={[
+          {
+            header: t("common.status"),
+            render: (row) => <StatusBadge status={row.status} />,
+          },
+          {
+            header: t("common.reason"),
+            render: (row) => row.reason,
+          },
+          {
+            header: t("common.actions"),
+            render: (row) =>
+              can(user, "MANAGEMENT") && row.status === "PENDING_APPROVAL" ? (
+                <ActionRow>
+                  <SecondaryButton
+                    icon={Check}
+                    type="button"
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.approveSubstitutionTitle",
+                          "confirm.approveSubstitutionBody",
+                          "buttons.approve",
+                        ))
+                      )
+                        return;
+                      await run(`/substitutions/${row.id}/decision`, {
+                        decision: "APPROVED",
+                      });
+                    }}
+                  >
+                    {t("buttons.approve")}
                   </SecondaryButton>
                 </ActionRow>
               ) : (
@@ -2261,11 +3857,15 @@ export function ProcurementPage({ user }: { user: User }) {
 
 export function QualityPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/quality-checks");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/quality-checks");
+  const { rows: defects, paging: defectsPaging } = useRows("/defects");
+  const [createOpen, setCreateOpen] = useState(false);
   const [workItems, setWorkItems] = useState<any[]>([]);
   const [workItemId, setWorkItemId] = useState("");
   const [editing, setEditing] = useState<any | null>(null);
   const [editNotes, setEditNotes] = useState("");
+  const [checklistFor, setChecklistFor] = useState<any | null>(null);
   useEffect(() => {
     if (user.role !== "CLIENT")
       api<any[]>("/work-items")
@@ -2276,17 +3876,74 @@ export function QualityPage({ user }: { user: User }) {
     workItems.find((w) => w.id === id)?.title ?? shortId(id);
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.create",
+      ))
+    )
+      return;
     try {
       await api("/quality-checks", {
         method: "POST",
         body: JSON.stringify({ workItemId }),
       });
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.createFailed"));
     }
   }
+  async function saveChecklist() {
+    if (!checklistFor) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
+    try {
+      await api(`/quality-checks/${checklistFor.id}/checklist`, {
+        method: "POST",
+        body: JSON.stringify({
+          items: (checklistFor.checklistItems ?? []).map((item: any) => ({
+            id: item.id,
+            passed: Boolean(item.passed),
+          })),
+        }),
+      });
+      setChecklistFor(null);
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.saveFailed"));
+    }
+  }
   async function decide(id: string, status: string) {
+    const confirmed =
+      status === "PASSED"
+        ? await confirmKeys(
+            confirm,
+            t,
+            "confirm.passQualityTitle",
+            "confirm.passQualityBody",
+            "buttons.pass",
+          )
+        : await confirmKeys(
+            confirm,
+            t,
+            "confirm.failQualityTitle",
+            "confirm.failQualityBody",
+            "buttons.fail",
+            true,
+          );
+    if (!confirmed) return;
     try {
       await api(`/quality-checks/${id}/decide`, {
         method: "POST",
@@ -2304,6 +3961,16 @@ export function QualityPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/quality-checks/${editing.id}`, {
         method: "PATCH",
@@ -2324,34 +3991,88 @@ export function QualityPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
-        <Card title={t("pages.createCheck")} icon={Plus}>
-          <form
-            onSubmit={create}
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-          >
-            <div className="flex-1">
-              <SelectField
-                label={t("pages.workItems")}
-                value={workItemId}
-                onChange={setWorkItemId}
-              >
-                <option value="">{t("pages.workItems")}</option>
-                {workItems.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.title} · {tStatus(w.status)}
-                  </option>
-                ))}
-              </SelectField>
-            </div>
-            <PrimaryButton icon={Plus} type="submit">
-              {t("buttons.create")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createCheck")}
+        </PrimaryButton>
       ) : null}
-      {editing && can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      <FormModal
+        open={createOpen}
+        title={t("pages.createCheck")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("pages.workItems")}
+            value={workItemId}
+            onChange={setWorkItemId}
+          >
+            <option value="">{t("pages.workItems")}</option>
+            {workItems
+              .filter((w) => w.status === "PENDING_INSPECTION")
+              .map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.title} · {tStatus(w.status)}
+                </option>
+              ))}
+          </SelectField>
+          <PrimaryButton icon={Plus} type="submit">
+            {t("buttons.create")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+        <FormModal
+          open={Boolean(checklistFor)}
+          title={t("pages.checklist")}
+          onClose={() => setChecklistFor(null)}
+        >
+          <div className="grid gap-3">
+            {(checklistFor?.checklistItems ?? []).map(
+              (item: any, index: number) => (
+                <label
+                  key={item.id}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(item.passed)}
+                    onChange={(event) =>
+                      setChecklistFor((current: any) => ({
+                        ...current,
+                        checklistItems: current.checklistItems.map(
+                          (row: any, i: number) =>
+                            i === index
+                              ? { ...row, passed: event.target.checked }
+                              : row,
+                        ),
+                      }))
+                    }
+                  />
+                  {item.label}
+                </label>
+              ),
+            )}
+            <PrimaryButton
+              icon={Save}
+              type="button"
+              onClick={() => saveChecklist()}
+            >
+              {t("buttons.save")}
+            </PrimaryButton>
+          </div>
+        </FormModal>
+      ) : null}
+      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.notes")}
               value={editNotes}
@@ -2368,10 +4089,11 @@ export function QualityPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noQualityChecks")}
         emptyIcon={ClipboardCheck}
         columns={[
@@ -2397,6 +4119,13 @@ export function QualityPage({ user }: { user: User }) {
                     {t("buttons.edit")}
                   </SecondaryButton>
                   <SecondaryButton
+                    icon={ClipboardCheck}
+                    type="button"
+                    onClick={() => setChecklistFor(row)}
+                  >
+                    {t("pages.checklist")}
+                  </SecondaryButton>
+                  <SecondaryButton
                     icon={Check}
                     type="button"
                     onClick={() => decide(row.id, "PASSED")}
@@ -2417,27 +4146,112 @@ export function QualityPage({ user }: { user: User }) {
           },
         ]}
       />
+      <DataTable
+        rows={defects}
+        paging={defectsPaging}
+        empty={t("empty.noRecords")}
+        emptyIcon={ClipboardCheck}
+        columns={[
+          {
+            header: t("pages.defects"),
+            render: (row) => (
+              <span className="font-medium">{row.description}</span>
+            ),
+          },
+          {
+            header: t("pages.workItems"),
+            render: (row) => workTitle(row.workItemId),
+          },
+          {
+            header: t("common.status"),
+            render: (row) => <StatusBadge status={row.status} />,
+          },
+        ]}
+      />
     </div>
   );
 }
 
 export function FinancePage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/finance/transactions");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows(
+    "/finance/transactions",
+  );
+  const [createOpen, setCreateOpen] = useState(false);
   const [amount, setAmount] = useState("100.00");
+  const [kind, setKind] = useState("EXPENSE");
   async function post(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.postFinanceTitle",
+        "confirm.postFinanceBody",
+        "buttons.post",
+      ))
+    )
+      return;
     try {
       await api("/finance/transactions", {
         method: "POST",
-        body: JSON.stringify({ kind: "PROGRESS", amount }),
+        body: JSON.stringify({ kind, amount }),
       });
+      setCreateOpen(false);
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.actionFailed"));
+    }
+  }
+  async function submitTxn(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.submitFinanceTitle",
+        "confirm.submitFinanceBody",
+        "buttons.submit",
+      ))
+    )
+      return;
+    try {
+      await api(`/finance/transactions/${id}/submit`, { method: "POST" });
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.actionFailed"));
+    }
+  }
+  async function approveTxn(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.approveFinanceTitle",
+        "confirm.approveFinanceBody",
+        "buttons.approve",
+      ))
+    )
+      return;
+    try {
+      await api(`/finance/transactions/${id}/approve`, { method: "POST" });
       await reload();
     } catch (err) {
       setError(tError(err, "common.actionFailed"));
     }
   }
   async function reverse(id: string) {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.reverseFinanceTitle",
+        "confirm.reverseFinanceBody",
+        "buttons.reverse",
+        true,
+      ))
+    )
+      return;
     try {
       await api(`/finance/transactions/${id}/reverse`, { method: "POST" });
       await reload();
@@ -2457,24 +4271,42 @@ export function FinancePage({ user }: { user: User }) {
         <p className="text-sm text-[#6b6560]">{t("pages.postedCannotEdit")}</p>
       ) : null}
       {can(user, "FINANCE_ACCOUNTANT") ? (
-        <Card title={t("pages.postTransaction")} icon={Plus}>
-          <form
-            onSubmit={post}
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-          >
-            <Field
-              label={t("common.amount")}
-              value={amount}
-              onChange={setAmount}
-            />
-            <PrimaryButton icon={Save} type="submit">
-              {t("buttons.post")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.postTransaction")}
+        </PrimaryButton>
       ) : null}
+      <FormModal
+        open={createOpen}
+        title={t("pages.postTransaction")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={post} className="grid gap-3">
+          <SelectField label={t("common.kind")} value={kind} onChange={setKind}>
+            <option value="EXPENSE">{t("financeKinds.EXPENSE")}</option>
+            <option value="SUPPLIER_PAYMENT">
+              {t("financeKinds.SUPPLIER_PAYMENT")}
+            </option>
+            <option value="WORKER_PAYMENT">
+              {t("financeKinds.WORKER_PAYMENT")}
+            </option>
+          </SelectField>
+          <Field
+            label={t("common.amount")}
+            value={amount}
+            onChange={setAmount}
+          />
+          <PrimaryButton icon={Save} type="submit">
+            {t("buttons.post")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noTransactions")}
         emptyIcon={Wallet}
         columns={[
@@ -2492,18 +4324,40 @@ export function FinancePage({ user }: { user: User }) {
           },
           {
             header: t("common.actions"),
-            render: (row) =>
-              can(user, "FINANCE_ACCOUNTANT") && row.kind !== "REVERSAL" ? (
-                <SecondaryButton
-                  icon={X}
-                  type="button"
-                  onClick={() => reverse(row.id)}
-                >
-                  {t("buttons.reverse")}
-                </SecondaryButton>
-              ) : (
-                "—"
-              ),
+            render: (row) => (
+              <ActionRow>
+                {can(user, "FINANCE_ACCOUNTANT") && row.status === "DRAFT" ? (
+                  <SecondaryButton
+                    icon={Send}
+                    type="button"
+                    onClick={() => submitTxn(row.id)}
+                  >
+                    {t("buttons.submit")}
+                  </SecondaryButton>
+                ) : null}
+                {can(user, "MANAGEMENT") &&
+                row.status === "PENDING_APPROVAL" ? (
+                  <SecondaryButton
+                    icon={Check}
+                    type="button"
+                    onClick={() => approveTxn(row.id)}
+                  >
+                    {t("buttons.approve")}
+                  </SecondaryButton>
+                ) : null}
+                {can(user, "FINANCE_ACCOUNTANT") &&
+                row.status === "POSTED" &&
+                row.kind !== "REVERSAL" ? (
+                  <SecondaryButton
+                    icon={X}
+                    type="button"
+                    onClick={() => reverse(row.id)}
+                  >
+                    {t("buttons.reverse")}
+                  </SecondaryButton>
+                ) : null}
+              </ActionRow>
+            ),
           },
         ]}
       />
@@ -2513,7 +4367,9 @@ export function FinancePage({ user }: { user: User }) {
 
 export function ChangeOrdersPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/change-orders");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/change-orders");
+  const [createOpen, setCreateOpen] = useState(false);
   const [contracts, setContracts] = useState<any[]>([]);
   const [contractId, setContractId] = useState("");
   const [title, setTitle] = useState("");
@@ -2529,11 +4385,22 @@ export function ChangeOrdersPage({ user }: { user: User }) {
   }, [user.role]);
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveCreateTitle",
+        "confirm.saveCreateBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api("/change-orders", {
         method: "POST",
         body: JSON.stringify({ contractId, title, amountDelta }),
       });
+      setCreateOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.createFailed"));
@@ -2558,6 +4425,16 @@ export function ChangeOrdersPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/change-orders/${editing.id}`, {
         method: "PATCH",
@@ -2578,39 +4455,50 @@ export function ChangeOrdersPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "MANAGEMENT") ? (
-        <Card title={t("pages.createChangeOrder")} icon={Plus}>
-          <form onSubmit={create} className="grid gap-3 md:grid-cols-3">
-            <SelectField
-              label={t("pages.contracts")}
-              value={contractId}
-              onChange={setContractId}
-            >
-              <option value="">{t("pages.contracts")}</option>
-              {contracts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {shortId(c.id)}
-                </option>
-              ))}
-            </SelectField>
-            <Field
-              label={t("common.title")}
-              value={title}
-              onChange={setTitle}
-            />
-            <Field
-              label={t("common.amount")}
-              value={amountDelta}
-              onChange={setAmountDelta}
-            />
-            <PrimaryButton icon={Save} type="submit">
-              {t("buttons.save")}
-            </PrimaryButton>
-          </form>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createChangeOrder")}
+        </PrimaryButton>
       ) : null}
-      {editing && can(user, "MANAGEMENT") ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      <FormModal
+        open={createOpen}
+        title={t("pages.createChangeOrder")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={create} className="grid gap-3">
+          <SelectField
+            label={t("pages.contracts")}
+            value={contractId}
+            onChange={setContractId}
+          >
+            <option value="">{t("pages.contracts")}</option>
+            {contracts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {shortId(c.id)}
+              </option>
+            ))}
+          </SelectField>
+          <Field label={t("common.title")} value={title} onChange={setTitle} />
+          <Field
+            label={t("common.amount")}
+            value={amountDelta}
+            onChange={setAmountDelta}
+          />
+          <PrimaryButton icon={Save} type="submit">
+            {t("buttons.save")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
+      {can(user, "MANAGEMENT") ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.title")}
               value={editTitle}
@@ -2632,10 +4520,11 @@ export function ChangeOrdersPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noChangeOrders")}
         emptyIcon={Boxes}
         columns={[
@@ -2668,9 +4557,44 @@ export function ChangeOrdersPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Send}
                     type="button"
-                    onClick={() => act(`/change-orders/${row.id}/send`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.sendChangeTitle",
+                          "confirm.sendChangeBody",
+                          "buttons.send",
+                        ))
+                      )
+                        return;
+                      await act(`/change-orders/${row.id}/send`);
+                    }}
                   >
                     {t("buttons.send")}
+                  </SecondaryButton>
+                ) : null}
+                {can(user, "MANAGEMENT") &&
+                row.status === "PENDING_APPROVAL" &&
+                !row.clientFacing ? (
+                  <SecondaryButton
+                    icon={Check}
+                    type="button"
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.approveChangeTitle",
+                          "confirm.approveChangeBody",
+                          "buttons.approve",
+                        ))
+                      )
+                        return;
+                      await act(`/change-orders/${row.id}/approve`);
+                    }}
+                  >
+                    {t("buttons.approve")}
                   </SecondaryButton>
                 ) : null}
                 {user.role === "CLIENT" && row.status === "PENDING_CLIENT" ? (
@@ -2678,22 +4602,43 @@ export function ChangeOrdersPage({ user }: { user: User }) {
                     <SecondaryButton
                       icon={Check}
                       type="button"
-                      onClick={() =>
-                        act(`/change-orders/${row.id}/client-response`, {
+                      onClick={async () => {
+                        if (
+                          !(await confirmKeys(
+                            confirm,
+                            t,
+                            "confirm.approveChangeTitle",
+                            "confirm.approveChangeBody",
+                            "buttons.approve",
+                          ))
+                        )
+                          return;
+                        await act(`/change-orders/${row.id}/client-response`, {
                           decision: "APPROVED",
-                        })
-                      }
+                        });
+                      }}
                     >
                       {t("buttons.approve")}
                     </SecondaryButton>
                     <DangerButton
                       icon={X}
                       type="button"
-                      onClick={() =>
-                        act(`/change-orders/${row.id}/client-response`, {
+                      onClick={async () => {
+                        if (
+                          !(await confirmKeys(
+                            confirm,
+                            t,
+                            "confirm.rejectChangeTitle",
+                            "confirm.rejectChangeBody",
+                            "buttons.reject",
+                            true,
+                          ))
+                        )
+                          return;
+                        await act(`/change-orders/${row.id}/client-response`, {
                           decision: "REJECTED",
-                        })
-                      }
+                        });
+                      }}
                     >
                       {t("buttons.reject")}
                     </DangerButton>
@@ -2710,7 +4655,16 @@ export function ChangeOrdersPage({ user }: { user: User }) {
 
 export function HandoverPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/handover");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/handover");
+  const {
+    rows: warranties,
+    reload: reloadWarranties,
+    paging: warrantiesPaging,
+  } = useRows("/warranties");
+  const [maintenanceTitle, setMaintenanceTitle] = useState("");
+  const [maintenanceFor, setMaintenanceFor] = useState<any | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [projects, setProjects] = useState<any[]>([]);
   const [projectId, setProjectId] = useState("");
   const [editing, setEditing] = useState<any | null>(null);
@@ -2746,6 +4700,16 @@ export function HandoverPage({ user }: { user: User }) {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/handover/${editing.id}`, {
         method: "PATCH",
@@ -2766,35 +4730,61 @@ export function HandoverPage({ user }: { user: User }) {
       />
       <ErrorBanner message={error} />
       {can(user, "MANAGEMENT") ? (
-        <Card title={t("pages.startHandover")} icon={Plus}>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <SelectField
-                label={t("common.project")}
-                value={projectId}
-                onChange={setProjectId}
-              >
-                <option value="">{t("common.project")}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </SelectField>
-            </div>
-            <PrimaryButton
-              icon={Plus}
-              type="button"
-              onClick={() => act("/handover", { projectId })}
-            >
-              {t("buttons.startHandover")}
-            </PrimaryButton>
-          </div>
-        </Card>
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.startHandover")}
+        </PrimaryButton>
       ) : null}
-      {editing && canEditHandover ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      <FormModal
+        open={createOpen}
+        title={t("pages.startHandover")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <div className="grid gap-3">
+          <SelectField
+            label={t("common.project")}
+            value={projectId}
+            onChange={setProjectId}
+          >
+            <option value="">{t("common.project")}</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+          <PrimaryButton
+            icon={Plus}
+            type="button"
+            onClick={async () => {
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.startHandoverTitle",
+                  "confirm.startHandoverBody",
+                  "buttons.startHandover",
+                ))
+              )
+                return;
+              await act("/handover", { projectId });
+              setCreateOpen(false);
+            }}
+          >
+            {t("buttons.startHandover")}
+          </PrimaryButton>
+        </div>
+      </FormModal>
+      {canEditHandover ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.notes")}
               value={editNotes}
@@ -2811,10 +4801,11 @@ export function HandoverPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noHandover")}
         emptyIcon={Package}
         columns={[
@@ -2845,7 +4836,19 @@ export function HandoverPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Check}
                     type="button"
-                    onClick={() => act(`/handover/${row.id}/internal-pass`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.internalPassTitle",
+                          "confirm.internalPassBody",
+                          "buttons.internalPass",
+                        ))
+                      )
+                        return;
+                      await act(`/handover/${row.id}/internal-pass`);
+                    }}
                   >
                     {t("buttons.internalPass")}
                   </SecondaryButton>
@@ -2855,11 +4858,21 @@ export function HandoverPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Check}
                     type="button"
-                    onClick={() =>
-                      act(`/handover/${row.id}/client-decision`, {
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.acceptHandoverTitle",
+                          "confirm.acceptHandoverBody",
+                          "buttons.accept",
+                        ))
+                      )
+                        return;
+                      await act(`/handover/${row.id}/client-decision`, {
                         decision: "ACCEPTED",
-                      })
-                    }
+                      });
+                    }}
                   >
                     {t("buttons.accept")}
                   </SecondaryButton>
@@ -2868,7 +4881,20 @@ export function HandoverPage({ user }: { user: User }) {
                   <SecondaryButton
                     icon={Package}
                     type="button"
-                    onClick={() => act(`/handover/${row.id}/complete`)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.completeHandoverTitle",
+                          "confirm.completeHandoverBody",
+                          "buttons.markHandedOver",
+                        ))
+                      )
+                        return;
+                      await act(`/handover/${row.id}/complete`);
+                      await reloadWarranties();
+                    }}
                   >
                     {t("buttons.markHandedOver")}
                   </SecondaryButton>
@@ -2878,18 +4904,150 @@ export function HandoverPage({ user }: { user: User }) {
           },
         ]}
       />
+      {can(user, "MANAGEMENT", "QUALITY_PROCUREMENT_ENGINEER") ? (
+        <FormModal
+          open={Boolean(maintenanceFor)}
+          title={t("pages.maintenance")}
+          onClose={() => setMaintenanceFor(null)}
+        >
+          <form
+            className="grid gap-3"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!maintenanceFor || !maintenanceTitle.trim()) return;
+              if (
+                !(await confirmKeys(
+                  confirm,
+                  t,
+                  "confirm.saveCreateTitle",
+                  "confirm.saveCreateBody",
+                  "buttons.save",
+                ))
+              )
+                return;
+              try {
+                await api(`/warranties/${maintenanceFor.id}/maintenance`, {
+                  method: "POST",
+                  body: JSON.stringify({ title: maintenanceTitle }),
+                });
+                setMaintenanceTitle("");
+                setMaintenanceFor(null);
+                await reloadWarranties();
+              } catch (err) {
+                setError(tError(err, "common.actionFailed"));
+              }
+            }}
+          >
+            <Field
+              label={t("pages.maintenance")}
+              value={maintenanceTitle}
+              onChange={setMaintenanceTitle}
+            />
+            <PrimaryButton icon={Save} type="submit">
+              {t("buttons.save")}
+            </PrimaryButton>
+          </form>
+        </FormModal>
+      ) : null}
+      <DataTable
+        rows={warranties}
+        paging={warrantiesPaging}
+        empty={t("empty.noWarranties")}
+        emptyIcon={Package}
+        columns={[
+          {
+            header: t("pages.warranty"),
+            render: (row) => projectName(row.projectId),
+          },
+          {
+            header: t("common.status"),
+            render: (row) => <StatusBadge status={row.status} />,
+          },
+          {
+            header: t("common.date"),
+            render: (row) =>
+              `${String(row.startsAt).slice(0, 10)} → ${String(row.endsAt).slice(0, 10)}`,
+          },
+          {
+            header: t("pages.maintenance"),
+            render: (row) =>
+              (row.maintenanceRecords ?? []).length === 0
+                ? "—"
+                : (row.maintenanceRecords ?? [])
+                    .map(
+                      (item: any) => `${item.title} · ${tStatus(item.status)}`,
+                    )
+                    .join(", "),
+          },
+          {
+            header: t("common.actions"),
+            render: (row) =>
+              can(user, "MANAGEMENT", "QUALITY_PROCUREMENT_ENGINEER") ? (
+                <ActionRow>
+                  <SecondaryButton
+                    icon={Plus}
+                    type="button"
+                    onClick={() => {
+                      setMaintenanceTitle("");
+                      setMaintenanceFor(row);
+                    }}
+                  >
+                    {t("pages.maintenance")}
+                  </SecondaryButton>
+                  {(row.maintenanceRecords ?? [])
+                    .filter((item: any) => item.status === "OPEN")
+                    .map((item: any) => (
+                      <SecondaryButton
+                        key={item.id}
+                        icon={Check}
+                        type="button"
+                        onClick={async () => {
+                          if (
+                            !(await confirmKeys(
+                              confirm,
+                              t,
+                              "confirm.completeMaintenanceTitle",
+                              "confirm.completeMaintenanceBody",
+                              "buttons.complete",
+                            ))
+                          )
+                            return;
+                          try {
+                            await api(`/maintenance/${item.id}/complete`, {
+                              method: "POST",
+                            });
+                            await reloadWarranties();
+                          } catch (err) {
+                            setError(tError(err, "common.actionFailed"));
+                          }
+                        }}
+                      >
+                        {t("buttons.complete")}
+                      </SecondaryButton>
+                    ))}
+                </ActionRow>
+              ) : (
+                "—"
+              ),
+          },
+        ]}
+      />
     </div>
   );
 }
 
 export function DocumentsPage({ user }: { user: User }) {
   const { t } = useI18n();
-  const { rows, error, setError, reload } = useRows("/documents");
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/documents");
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [properties, setProperties] = useState<any[]>([]);
   const [ownerId, setOwnerId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [shareWithClient, setShareWithClient] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
   const [editName, setEditName] = useState("");
+  const [editVisibility, setEditVisibility] = useState("INTERNAL");
   useEffect(() => {
     api<any[]>("/properties")
       .then(setProperties)
@@ -2898,16 +5056,26 @@ export function DocumentsPage({ user }: { user: User }) {
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!file || !ownerId) return;
-    const property = properties.find((row) => row.id === ownerId);
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.uploadTitle",
+        "confirm.uploadBody",
+        "buttons.upload",
+      ))
+    )
+      return;
     const form = new FormData();
     form.append("file", file);
     form.append("ownerType", "property");
     form.append("ownerId", ownerId);
-    const clientId = user.clientId ?? property?.clientId;
-    if (clientId) form.append("clientId", clientId);
+    form.append("visibility", shareWithClient ? "CLIENT" : "INTERNAL");
     try {
       await apiUpload("/documents", form);
       setFile(null);
+      setShareWithClient(false);
+      setUploadOpen(false);
       await reload();
     } catch (err) {
       setError(tError(err, "common.actionFailed"));
@@ -2916,14 +5084,28 @@ export function DocumentsPage({ user }: { user: User }) {
   function startEdit(row: any) {
     setEditing(row);
     setEditName(row.fileName ?? "");
+    setEditVisibility(row.visibility ?? "INTERNAL");
   }
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       await api(`/documents/${editing.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ fileName: editName }),
+        body: JSON.stringify({
+          fileName: editName,
+          visibility: editVisibility,
+        }),
       });
       setEditing(null);
       await reload();
@@ -2946,8 +5128,19 @@ export function DocumentsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      <Card title={t("pages.uploadFile")} icon={Upload}>
-        <form onSubmit={upload} className="grid gap-3 md:grid-cols-2">
+      <PrimaryButton
+        icon={Upload}
+        type="button"
+        onClick={() => setUploadOpen(true)}
+      >
+        {t("pages.uploadFile")}
+      </PrimaryButton>
+      <FormModal
+        open={uploadOpen}
+        title={t("pages.uploadFile")}
+        onClose={() => setUploadOpen(false)}
+      >
+        <form onSubmit={upload} className="grid gap-3">
           <SelectField
             label={t("common.property")}
             value={ownerId}
@@ -2961,19 +5154,41 @@ export function DocumentsPage({ user }: { user: User }) {
             ))}
           </SelectField>
           <FileField label={t("pages.uploadFile")} onChange={setFile} />
+          {user.role !== "CLIENT" ? (
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={shareWithClient}
+                onChange={(event) => setShareWithClient(event.target.checked)}
+              />
+              {t("pages.shareWithClient")}
+            </label>
+          ) : null}
           <PrimaryButton icon={Upload} type="submit">
             {t("buttons.upload")}
           </PrimaryButton>
         </form>
-      </Card>
-      {editing && canEditDocs ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      </FormModal>
+      {canEditDocs ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.name")}
               value={editName}
               onChange={setEditName}
             />
+            <SelectField
+              label={t("common.visibility")}
+              value={editVisibility}
+              onChange={setEditVisibility}
+            >
+              <option value="INTERNAL">{t("visibility.INTERNAL")}</option>
+              <option value="CLIENT">{t("visibility.CLIENT")}</option>
+            </SelectField>
             <PrimaryButton icon={Save} type="submit">
               {t("buttons.save")}
             </PrimaryButton>
@@ -2985,10 +5200,11 @@ export function DocumentsPage({ user }: { user: User }) {
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       <DataTable
         rows={rows}
+        paging={paging}
         empty={t("empty.noDocuments")}
         emptyIcon={FileText}
         columns={[
@@ -3001,6 +5217,10 @@ export function DocumentsPage({ user }: { user: User }) {
           {
             header: t("common.fileSize"),
             render: (row) => t("common.bytes", { n: row.sizeBytes ?? 0 }),
+          },
+          {
+            header: t("common.visibility"),
+            render: (row) => t(`visibility.${row.visibility ?? "INTERNAL"}`),
           },
           {
             header: t("common.actions"),
@@ -3033,6 +5253,82 @@ export function DocumentsPage({ user }: { user: User }) {
   );
 }
 
+export function NotificationsPage() {
+  const { t } = useI18n();
+  const confirm = useConfirm();
+  const { rows, error, setError, reload, paging } = useRows("/notifications");
+  async function markRead(row: any) {
+    if (row.readAt) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.markReadTitle",
+        "confirm.markReadBody",
+        "buttons.markRead",
+      ))
+    )
+      return;
+    try {
+      await api(`/notifications/${row.id}/read`, { method: "POST" });
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.actionFailed"));
+    }
+  }
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        icon={FileText}
+        title={t("pages.notifications")}
+        help={t("pages.notificationsHelp")}
+      />
+      <ErrorBanner message={error} />
+      <DataTable
+        rows={rows}
+        paging={paging}
+        empty={t("empty.noNotifications")}
+        emptyIcon={FileText}
+        columns={[
+          {
+            header: t("common.title"),
+            render: (row) => (
+              <span className={row.readAt ? "" : "font-semibold"}>
+                {row.title}
+              </span>
+            ),
+          },
+          {
+            header: t("common.summary"),
+            render: (row) => row.body,
+          },
+          {
+            header: t("common.date"),
+            render: (row) => formatDate(row.createdAt),
+          },
+          {
+            header: t("common.status"),
+            render: (row) => (row.readAt ? t("pages.read") : t("pages.unread")),
+          },
+          {
+            header: t("common.actions"),
+            render: (row) =>
+              row.readAt ? null : (
+                <SecondaryButton
+                  icon={Check}
+                  type="button"
+                  onClick={() => void markRead(row)}
+                >
+                  {t("buttons.markRead")}
+                </SecondaryButton>
+              ),
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
 export function SimpleListPage({
   kind,
   user,
@@ -3041,13 +5337,14 @@ export function SimpleListPage({
   user: User;
 }) {
   const { t, tRole } = useI18n();
+  const confirm = useConfirm();
   const path =
     kind === "customers"
       ? "/customers"
       : kind === "workforce"
         ? "/workforce"
         : "/users";
-  const { rows, error, setError, reload } = useRows(path);
+  const { rows, error, setError, reload, paging } = useRows(path);
   const title =
     kind === "customers"
       ? t("nav.customers")
@@ -3084,6 +5381,16 @@ export function SimpleListPage({
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
     try {
       if (kind === "customers") {
         await api(`/customers/${editing.id}`, {
@@ -3125,9 +5432,13 @@ export function SimpleListPage({
     <div className="space-y-5">
       <PageHeader icon={icon} title={title} help={t("app.tagline")} />
       <ErrorBanner message={error} />
-      {editing && (canEditCustomers || canEditWorkforce || canEditUsers) ? (
-        <Card title={t("buttons.edit")} icon={Pencil}>
-          <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+      {canEditCustomers || canEditWorkforce || canEditUsers ? (
+        <FormModal
+          open={Boolean(editing)}
+          title={t("buttons.edit")}
+          onClose={() => setEditing(null)}
+        >
+          <form onSubmit={saveEdit} className="grid gap-3">
             <Field
               label={t("common.fullName")}
               value={editName}
@@ -3200,11 +5511,12 @@ export function SimpleListPage({
               {t("buttons.close")}
             </SecondaryButton>
           </form>
-        </Card>
+        </FormModal>
       ) : null}
       {kind === "customers" ? (
         <DataTable
           rows={rows}
+          paging={paging}
           empty={t("empty.noCustomers")}
           emptyIcon={Users}
           columns={[
@@ -3237,6 +5549,7 @@ export function SimpleListPage({
       {kind === "workforce" ? (
         <DataTable
           rows={rows}
+          paging={paging}
           empty={t("empty.noWorkforce")}
           emptyIcon={HardHat}
           columns={[
@@ -3279,6 +5592,7 @@ export function SimpleListPage({
       {kind === "users" ? (
         <DataTable
           rows={rows}
+          paging={paging}
           empty={t("empty.noUsers")}
           emptyIcon={Users}
           columns={[
@@ -3311,6 +5625,159 @@ export function SimpleListPage({
             },
           ]}
         />
+      ) : null}
+    </div>
+  );
+}
+
+const ROLE_PERMISSIONS = [
+  "leads.read",
+  "leads.write",
+  "customers.read",
+  "customers.write",
+  "properties.read",
+  "properties.write",
+  "inspections.read",
+  "inspections.write",
+  "designs.read",
+  "designs.write",
+  "quotations.read",
+  "quotations.write",
+  "contracts.read",
+  "contracts.write",
+  "change_orders.read",
+  "change_orders.write",
+  "projects.read",
+  "projects.write",
+  "work_items.read",
+  "work_items.write",
+  "daily_reports.read",
+  "daily_reports.write",
+  "workforce.read",
+  "workforce.write",
+  "procurement.read",
+  "procurement.write",
+  "quality.read",
+  "quality.write",
+  "finance.read",
+  "finance.write",
+  "handover.read",
+  "handover.write",
+  "documents.read",
+  "documents.write",
+  "notifications.read",
+  "reports.read",
+  "users.manage",
+  "roles.manage",
+  "portal.read",
+] as const;
+
+export function RolesPage() {
+  const { t, tRole } = useI18n();
+  const confirm = useConfirm();
+  const [roles, setRoles] = useState<any[] | null>(null);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState("MANAGEMENT");
+  const [name, setName] = useState("");
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const reload = () =>
+    api<any[]>("/roles")
+      .then((rows) => {
+        setRoles(rows);
+        const current = rows.find((row) => row.code === selected) ?? rows[0];
+        if (current) {
+          setSelected(current.code);
+          setName(current.name ?? "");
+          setPermissions(current.permissions ?? []);
+        }
+      })
+      .catch((err) => setError(tError(err, "common.failedToLoad")));
+  useEffect(() => {
+    void reload();
+  }, []);
+  function choose(code: string) {
+    const current = (roles ?? []).find((row) => row.code === code);
+    setSelected(code);
+    setName(current?.name ?? "");
+    setPermissions(current?.permissions ?? []);
+  }
+  function toggle(code: string) {
+    setPermissions((current) =>
+      current.includes(code)
+        ? current.filter((item) => item !== code)
+        : [...current, code],
+    );
+  }
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.save",
+      ))
+    )
+      return;
+    try {
+      await api(`/roles/${selected}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name, permissions }),
+      });
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.saveFailed"));
+    }
+  }
+  const locked = selected === "SUPER_ADMIN";
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        icon={ShieldCheck}
+        title={t("pages.roles")}
+        help={t("pages.rolesHelp")}
+      />
+      <ErrorBanner message={error} />
+      {!roles ? <LoadingState /> : null}
+      {roles ? (
+        <form onSubmit={save} className="space-y-4">
+          <SelectField
+            label={t("common.role")}
+            value={selected}
+            onChange={choose}
+          >
+            {roles.map((row) => (
+              <option key={row.code} value={row.code}>
+                {row.name || tRole(row.code)}
+              </option>
+            ))}
+          </SelectField>
+          <Field label={t("common.name")} value={name} onChange={setName} />
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ROLE_PERMISSIONS.map((code) => {
+              const keepManage =
+                selected === "MANAGEMENT" && code === "roles.manage";
+              return (
+                <label
+                  key={code}
+                  className="flex min-h-11 items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={permissions.includes(code)}
+                    disabled={locked || keepManage}
+                    onChange={() => toggle(code)}
+                  />
+                  {code}
+                </label>
+              );
+            })}
+          </div>
+          <PrimaryButton icon={Save} type="submit" disabled={locked}>
+            {t("buttons.save")}
+          </PrimaryButton>
+        </form>
       ) : null}
     </div>
   );

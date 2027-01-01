@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import type { LucideIcon } from "lucide-react";
 import {
   BadgeCheck,
   Ban,
@@ -31,8 +31,8 @@ import {
   Wallet,
   Wrench,
   XCircle,
-} from 'lucide-react';
-import { t, tStatus, useI18n } from './i18n';
+} from "lucide-react";
+import { t, tStatus, useI18n } from "./i18n";
 
 const STATUS_ICONS: Record<string, LucideIcon> = {
   NEW: Sparkles,
@@ -80,6 +80,10 @@ const STATUS_ICONS: Record<string, LucideIcon> = {
   POSTED: BookCheck,
   REVERSED: Undo2,
   OPEN: FolderOpen,
+  DONE: CheckCircle2,
+  CORRECTED: Wrench,
+  CLOSED: CheckCircle2,
+  ACTIVE: BadgeCheck,
   INITIAL_PAYMENT: Banknote,
   PROGRESS: Play,
   REVERSAL: Undo2,
@@ -88,50 +92,69 @@ const STATUS_ICONS: Record<string, LucideIcon> = {
 function statusTone(status: string) {
   if (
     [
-      'APPROVED',
-      'ACCEPTED',
-      'PASSED',
-      'COMPLETED',
-      'HANDED_OVER',
-      'POSTED',
-      'PAID',
-      'RECEIVED',
-      'CONVERTED',
-      'QUALIFIED',
-      'READY_FOR_EXECUTION',
-      'CONTRACT_SIGNED',
-      'OPEN',
+      "APPROVED",
+      "ACCEPTED",
+      "PASSED",
+      "COMPLETED",
+      "HANDED_OVER",
+      "POSTED",
+      "PAID",
+      "RECEIVED",
+      "CONVERTED",
+      "QUALIFIED",
+      "READY_FOR_EXECUTION",
+      "CONTRACT_SIGNED",
+      "OPEN",
+      "DONE",
+      "CLOSED",
+      "ACTIVE",
     ].includes(status)
   ) {
-    return 'bg-emerald-100 text-emerald-900';
-  }
-  if (['REJECTED', 'FAILED', 'CANCELLED', 'BLOCKED', 'REVERSED', 'EXPIRED'].includes(status)) {
-    return 'bg-red-100 text-red-800';
-  }
-  if (['REVISION_REQUESTED', 'REWORK_REQUIRED', 'REQUIRES_REWORK', 'ON_HOLD'].includes(status)) {
-    return 'bg-orange-100 text-orange-950';
+    return "bg-emerald-100 text-emerald-900";
   }
   if (
     [
-      'PENDING',
-      'PENDING_APPROVAL',
-      'PENDING_CLIENT',
-      'PENDING_CLIENT_APPROVAL',
-      'PENDING_CLIENT_ACCEPTANCE',
-      'PENDING_INTERNAL_REVIEW',
-      'PENDING_INSPECTION',
-      'AWAITING_INITIAL_PAYMENT',
-      'DRAFT',
-      'NEW',
-      'SENT',
-      'READY',
-      'IN_PROGRESS',
-      'SCHEDULED',
+      "REJECTED",
+      "FAILED",
+      "CANCELLED",
+      "BLOCKED",
+      "REVERSED",
+      "EXPIRED",
     ].includes(status)
   ) {
-    return 'bg-amber-100 text-amber-950';
+    return "bg-red-100 text-red-800";
   }
-  return 'bg-stone-200 text-stone-800';
+  if (
+    [
+      "REVISION_REQUESTED",
+      "REWORK_REQUIRED",
+      "REQUIRES_REWORK",
+      "ON_HOLD",
+    ].includes(status)
+  ) {
+    return "bg-orange-100 text-orange-950";
+  }
+  if (
+    [
+      "PENDING",
+      "PENDING_APPROVAL",
+      "PENDING_CLIENT",
+      "PENDING_CLIENT_APPROVAL",
+      "PENDING_CLIENT_ACCEPTANCE",
+      "PENDING_INTERNAL_REVIEW",
+      "PENDING_INSPECTION",
+      "AWAITING_INITIAL_PAYMENT",
+      "DRAFT",
+      "NEW",
+      "SENT",
+      "READY",
+      "IN_PROGRESS",
+      "SCHEDULED",
+    ].includes(status)
+  ) {
+    return "bg-amber-100 text-amber-950";
+  }
+  return "bg-stone-200 text-stone-800";
 }
 
 export function statusIcon(status: string): LucideIcon {
@@ -140,28 +163,33 @@ export function statusIcon(status: string): LucideIcon {
 
 export function labelStatus(status: string) {
   const translated = tStatus(status);
-  return translated === `status.${status}` ? status.replaceAll('_', ' ') : translated;
+  return translated === `status.${status}`
+    ? status.replaceAll("_", " ")
+    : translated;
 }
 
 export function StatusBadge({
   status,
-  size = 'md',
+  size = "md",
 }: {
   status: string;
-  size?: 'sm' | 'md';
+  size?: "sm" | "md";
 }) {
   useI18n();
   const Icon = statusIcon(status);
   const label = labelStatus(status);
-  const compact = size === 'sm';
+  const compact = size === "sm";
   return (
     <span
       className={`inline-flex w-fit max-w-full items-center gap-1.5 self-start rounded-full font-semibold ${statusTone(status)} ${
-        compact ? 'px-2.5 py-1 text-sm' : 'px-3 py-1.5 text-sm sm:text-base'
+        compact ? "px-2.5 py-1 text-sm" : "px-3 py-1.5 text-sm sm:text-base"
       }`}
       title={label}
     >
-      <Icon className={`shrink-0 ${compact ? 'h-4 w-4' : 'h-4 w-4 sm:h-5 sm:w-5'}`} aria-hidden />
+      <Icon
+        className={`shrink-0 ${compact ? "h-4 w-4" : "h-4 w-4 sm:h-5 sm:w-5"}`}
+        aria-hidden
+      />
       <span className="min-w-0 break-words leading-snug">{label}</span>
     </span>
   );
@@ -169,23 +197,26 @@ export function StatusBadge({
 
 export function ActiveBadge({
   isActive,
-  size = 'md',
+  size = "md",
 }: {
   isActive: boolean;
-  size?: 'sm' | 'md';
+  size?: "sm" | "md";
 }) {
   useI18n();
   const Icon = isActive ? CheckCircle2 : Ban;
-  const label = isActive ? t('common.active') : t('common.inactive');
-  const compact = size === 'sm';
+  const label = isActive ? t("common.active") : t("common.inactive");
+  const compact = size === "sm";
   return (
     <span
       className={`inline-flex w-fit max-w-full items-center gap-1.5 self-start rounded-full font-semibold ${
-        isActive ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-800'
-      } ${compact ? 'px-2.5 py-1 text-sm' : 'px-3 py-1.5 text-sm sm:text-base'}`}
+        isActive ? "bg-emerald-100 text-emerald-900" : "bg-red-100 text-red-800"
+      } ${compact ? "px-2.5 py-1 text-sm" : "px-3 py-1.5 text-sm sm:text-base"}`}
       title={label}
     >
-      <Icon className={`shrink-0 ${compact ? 'h-4 w-4' : 'h-4 w-4 sm:h-5 sm:w-5'}`} aria-hidden />
+      <Icon
+        className={`shrink-0 ${compact ? "h-4 w-4" : "h-4 w-4 sm:h-5 sm:w-5"}`}
+        aria-hidden
+      />
       <span className="min-w-0 break-words leading-snug">{label}</span>
     </span>
   );

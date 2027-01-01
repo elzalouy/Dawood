@@ -56,8 +56,8 @@ export class DesignController {
 
   @Post(':id/submit-review')
   @Roles('INTERIOR_DESIGN_ENGINEER', 'MANAGEMENT')
-  submitReview(@Param('id') id: string) {
-    return this.designs.submitReview(id);
+  submitReview(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.designs.submitReview(user, id);
   }
 
   @Post(':id/submit-client')

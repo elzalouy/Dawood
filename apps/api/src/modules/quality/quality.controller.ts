@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsIn, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
-import { PrismaService } from '../../prisma/prisma.service';
 import { QualityService } from './quality.service';
 
 class CreateQualityDto {
@@ -34,23 +34,33 @@ class DecideQualityDto {
   notes?: string;
 }
 
+class ChecklistItemDto {
+  @IsUUID()
+  id!: string;
+
+  @IsBoolean()
+  passed!: boolean;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+class UpdateChecklistDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChecklistItemDto)
+  items!: ChecklistItemDto[];
+}
+
 @Controller('quality-checks')
 export class QualityController {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly quality: QualityService,
-  ) {}
+  constructor(private readonly quality: QualityService) {}
 
   @Get()
   @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
   list(@CurrentUser() user: AuthUserDto) {
-    if (user.role === 'CLIENT') {
-      return this.prisma.qualityCheck.findMany({
-        where: { clientId: user.clientId ?? '', clientVisible: true },
-        select: { id: true, workItemId: true, status: true, createdAt: true },
-      });
-    }
-    return this.prisma.qualityCheck.findMany({ orderBy: { createdAt: 'desc' } });
+    return this.quality.list(user);
   }
 
   @Post()
@@ -63,6 +73,16 @@ export class QualityController {
   @Roles('QUALITY_PROCUREMENT_ENGINEER')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateQualityDto) {
     return this.quality.update(user, id, body);
+  }
+
+  @Post(':id/checklist')
+  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  updateChecklist(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Body() body: UpdateChecklistDto,
+  ) {
+    return this.quality.updateChecklist(user, id, body.items);
   }
 
   @Post(':id/decide')

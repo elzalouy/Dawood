@@ -236,23 +236,74 @@ export type Column<T> = {
   className?: string;
 };
 
+export type ListPaging = {
+  q: string;
+  setQ: (value: string) => void;
+  page: number;
+  setPage: (value: number) => void;
+  total: number;
+  pageSize: number;
+};
+
+export function ListToolbar({ paging }: { paging: ListPaging }) {
+  const { t } = useI18n();
+  const pages = Math.max(1, Math.ceil(paging.total / paging.pageSize) || 1);
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <label className="block min-w-0 flex-1 text-sm font-medium text-[#3f3a36]">
+        {t("common.search")}
+        <input
+          className="mt-1.5 min-h-11 w-full rounded-xl border border-[#e4d9c8] bg-white px-3 py-2.5 text-sm outline-none ring-[#c4b49a] focus:ring-2"
+          value={paging.q}
+          onChange={(event) => {
+            paging.setQ(event.target.value);
+            paging.setPage(1);
+          }}
+        />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <SecondaryButton
+          type="button"
+          disabled={paging.page <= 1}
+          onClick={() => paging.setPage(paging.page - 1)}
+        >
+          {t("buttons.previous")}
+        </SecondaryButton>
+        <span className="text-sm text-[#6b6560]">
+          {t("common.pageOf", { page: paging.page, pages, total: paging.total })}
+        </span>
+        <SecondaryButton
+          type="button"
+          disabled={paging.page >= pages}
+          onClick={() => paging.setPage(paging.page + 1)}
+        >
+          {t("buttons.next")}
+        </SecondaryButton>
+      </div>
+    </div>
+  );
+}
+
 export function DataTable<T extends { id?: string }>({
   rows,
   columns,
   empty,
   emptyIcon,
   loading,
+  paging,
 }: {
   rows: T[] | null;
   columns: Column<T>[];
   empty: string;
   emptyIcon?: LucideIcon;
   loading?: boolean;
+  paging?: ListPaging;
 }) {
   if (loading || rows == null) return <LoadingState />;
-  if (rows.length === 0) return <EmptyState icon={emptyIcon} title={empty} />;
-
   return (
+    <div className="space-y-3">
+      {paging ? <ListToolbar paging={paging} /> : null}
+      {rows.length === 0 ? <EmptyState icon={emptyIcon} title={empty} /> : (
     <>
       <div className="hidden overflow-x-auto rounded-2xl border border-[#e4d9c8] bg-[#fffcf7] md:block">
         <table className="min-w-full text-start text-sm">
@@ -291,6 +342,8 @@ export function DataTable<T extends { id?: string }>({
         ))}
       </div>
     </>
+      )}
+    </div>
   );
 }
 

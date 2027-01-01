@@ -10,6 +10,7 @@ export class AuditService {
     tx: Prisma.TransactionClient | PrismaService,
     entry: {
       actorId?: string | null;
+      companyId?: string | null;
       action: string;
       resource: string;
       resourceId?: string | null;
@@ -19,6 +20,7 @@ export class AuditService {
     await tx.auditLog.create({
       data: {
         actorId: entry.actorId ?? null,
+        companyId: entry.companyId ?? null,
         action: entry.action,
         resource: entry.resource,
         resourceId: entry.resourceId ?? null,

@@ -4,6 +4,7 @@ import { DomainError } from '@dawood/shared-kernel';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OutboxService } from '../../shared/outbox.service';
 import { AuditService } from '../../shared/audit.service';
+import { companyIdOf } from '../../common/tenant';
 
 @Injectable()
 export class DesignService {
@@ -14,9 +15,11 @@ export class DesignService {
   ) {}
 
   list(actor: AuthUserDto) {
+    const companyId = companyIdOf(actor);
     if (actor.role === 'CLIENT') {
       return this.prisma.designPackage.findMany({
         where: {
+          companyId,
           clientId: actor.clientId ?? '',
           status: { in: ['PENDING_CLIENT_APPROVAL', 'APPROVED', 'REJECTED', 'REVISION_REQUESTED'] },
         },
@@ -34,20 +37,27 @@ export class DesignService {
         },
       });
     }
-    return this.prisma.designPackage.findMany({ orderBy: { createdAt: 'desc' } });
+    return this.prisma.designPackage.findMany({
+      where: { companyId },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   async create(actor: AuthUserDto, input: { propertyId: string; title: string; summary?: string }) {
-    const property = await this.prisma.property.findUnique({ where: { id: input.propertyId } });
+    const companyId = companyIdOf(actor);
+    const property = await this.prisma.property.findFirst({
+      where: { id: input.propertyId, companyId },
+    });
     if (!property) throw new DomainError('PROPERTY_NOT_FOUND', 'Property not found');
     const completed = await this.prisma.siteInspection.findFirst({
-      where: { propertyId: property.id, status: 'COMPLETED' },
+      where: { companyId, propertyId: property.id, status: 'COMPLETED' },
     });
     if (!completed) {
       throw new DomainError('DESIGN_GATE', 'Design cannot start until Site Inspection is completed');
     }
     return this.prisma.designPackage.create({
       data: {
+        companyId,
         propertyId: property.id,
         clientId: property.clientId,
         title: input.title,
@@ -66,7 +76,7 @@ export class DesignService {
     if (actor.role === 'CLIENT') {
       throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
     }
-    const design = await this.require(id);
+    const design = await this.require(actor, id);
     if (design.status !== 'DRAFT' && design.status !== 'REVISION_REQUESTED') {
       throw new DomainError('DESIGN_GATE', 'Only draft or revision designs can be edited');
     }
@@ -79,8 +89,8 @@ export class DesignService {
     });
   }
 
-  async submitReview(id: string) {
-    const design = await this.require(id);
+  async submitReview(actor: AuthUserDto, id: string) {
+    const design = await this.require(actor, id);
     if (design.status !== 'DRAFT' && design.status !== 'REVISION_REQUESTED') {
       throw new DomainError('DESIGN_GATE', 'Only draft or revision designs can be submitted for review');
     }
@@ -91,9 +101,9 @@ export class DesignService {
   }
 
   async submitClient(actor: AuthUserDto, id: string) {
-    const design = await this.require(id);
-    if (design.status !== 'SUBMITTED_FOR_REVIEW' && design.status !== 'DRAFT') {
-      throw new DomainError('DESIGN_GATE', 'Design is not ready for client approval');
+    const design = await this.require(actor, id);
+    if (design.status !== 'SUBMITTED_FOR_REVIEW') {
+      throw new DomainError('DESIGN_GATE', 'Client approval needs internal review first');
     }
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.designPackage.update({
@@ -104,10 +114,12 @@ export class DesignService {
         eventType: 'design.submitted_for_client_approval',
         aggregateType: 'DesignPackage',
         aggregateId: id,
+        companyId: companyIdOf(actor),
         payload: { designId: id, clientId: design.clientId },
       });
       await this.audit.record(tx, {
         actorId: actor.id,
+        companyId: companyIdOf(actor),
         action: 'DESIGN_SUBMITTED_FOR_CLIENT',
         resource: 'design',
         resourceId: id,
@@ -124,7 +136,7 @@ export class DesignService {
     if (actor.role !== 'CLIENT') {
       throw new DomainError('FORBIDDEN', 'Only the Client role can record Client Approval');
     }
-    const design = await this.require(id);
+    const design = await this.require(actor, id);
     if (design.clientId !== actor.clientId) {
       throw new DomainError('NOT_FOUND', 'Design not found');
     }
@@ -144,11 +156,13 @@ export class DesignService {
           eventType: 'design.approved',
           aggregateType: 'DesignPackage',
           aggregateId: id,
+          companyId: companyIdOf(actor),
           payload: { designId: id, clientId: design.clientId },
         });
       }
       await this.audit.record(tx, {
         actorId: actor.id,
+        companyId: companyIdOf(actor),
         action: `DESIGN_${decision}`,
         resource: 'design',
         resourceId: id,
@@ -163,8 +177,10 @@ export class DesignService {
     });
   }
 
-  private async require(id: string) {
-    const design = await this.prisma.designPackage.findUnique({ where: { id } });
+  private async require(actor: AuthUserDto, id: string) {
+    const design = await this.prisma.designPackage.findFirst({
+      where: { id, companyId: companyIdOf(actor) },
+    });
     if (!design) throw new DomainError('DESIGN_NOT_FOUND', 'Design not found');
     return design;
   }

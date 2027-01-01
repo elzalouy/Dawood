@@ -1,0 +1,47 @@
+{{- if .Values.migrate.create }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Values.deployment.name }}-migrate
+  labels:
+    app: {{ .Values.deployment.name }}
+    job: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: {{ .Values.deployment.name }}
+        job: migrate
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: migrate
+        image: {{ .Values.deployment.image }}:{{ .Values.deployment.tag }}
+        imagePullPolicy: {{ .Values.deployment.pull_policy }}
+        workingDir: /app
+        command: ["sh", "-c"]
+        args:
+          - ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma
+        {{- if .Values.deployment.load_env }}
+        {{- $env := .Values.env }}
+        {{- $env_file := print "configs/env_vars/" $env ".yml" }}
+        env:
+        {{- $.Files.Get $env_file | nindent 8}}
+        {{- end }}
+        {{- if .Values.deployment.load_secret_env }}
+        envFrom:
+          - secretRef:
+              name: {{ .Values.deployment.app_secret_name }}
+        {{- end }}
+      {{- if .Values.deployment.use_secret }}
+      imagePullSecrets:
+      {{- range .Values.deployment.secret_list }}
+      - name: {{ . }}
+      {{- end }}
+      {{- end }}
+{{- end }}

@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
@@ -48,6 +49,28 @@ class UpdateQuotationDto {
 class ClientQuotationDto {
   @IsIn(['ACCEPTED', 'REJECTED'])
   decision!: 'ACCEPTED' | 'REJECTED';
+}
+
+class PaymentTermDto {
+  @IsString()
+  label!: string;
+
+  @IsString()
+  percent!: string;
+
+  @IsIn(['ON_SIGN', 'ON_HANDOVER', 'DAYS_AFTER_SIGN'])
+  dueRule!: 'ON_SIGN' | 'ON_HANDOVER' | 'DAYS_AFTER_SIGN';
+
+  @IsOptional()
+  @IsInt()
+  dueDays?: number;
+}
+
+class ReplacePaymentTermsDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => PaymentTermDto)
+  terms!: PaymentTermDto[];
 }
 
 @Controller('quotations')
@@ -101,10 +124,20 @@ export class SalesController {
     return this.sales.deleteItem(user, id, itemId);
   }
 
+  @Post(':id/payment-terms')
+  @Roles('MANAGEMENT')
+  replacePaymentTerms(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Body() body: ReplacePaymentTermsDto,
+  ) {
+    return this.sales.replacePaymentTerms(user, id, body.terms);
+  }
+
   @Post(':id/send')
   @Roles('MANAGEMENT')
-  send(@Param('id') id: string) {
-    return this.sales.send(id);
+  send(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.sales.send(user, id);
   }
 
   @Post(':id/client-response')

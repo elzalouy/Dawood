@@ -10,12 +10,14 @@ export class OutboxService {
       eventType: string;
       aggregateType: string;
       aggregateId: string;
+      companyId?: string | null;
       payload: Record<string, unknown>;
     },
   ) {
     await tx.outboxEvent.create({
       data: {
         id: randomUUID(),
+        companyId: event.companyId ?? null,
         eventType: event.eventType,
         aggregateType: event.aggregateType,
         aggregateId: event.aggregateId,

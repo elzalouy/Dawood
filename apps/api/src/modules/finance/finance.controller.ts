@@ -17,6 +17,14 @@ class PostTxnDto {
   clientId?: string;
 
   @IsOptional()
+  @IsUUID()
+  contractId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  workerId?: string;
+
+  @IsOptional()
   @IsString()
   memo?: string;
 }
@@ -35,6 +43,18 @@ export class FinanceController {
   @Roles('FINANCE_ACCOUNTANT')
   post(@CurrentUser() user: AuthUserDto, @Body() body: PostTxnDto) {
     return this.finance.post(user, body);
+  }
+
+  @Post(':id/submit')
+  @Roles('FINANCE_ACCOUNTANT')
+  submit(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.finance.submit(user, id);
+  }
+
+  @Post(':id/approve')
+  @Roles('MANAGEMENT')
+  approve(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.finance.approve(user, id);
   }
 
   @Post(':id/reverse')

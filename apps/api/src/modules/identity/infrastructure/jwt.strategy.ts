@@ -24,12 +24,24 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user || !user.isActive) {
       throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Invalid session' });
     }
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: {
+        userId: user.id,
+        isActive: true,
+        company: { isActive: true },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!membership || membership.companyId !== user.companyId) {
+      throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Invalid session' });
+    }
     return {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
-      role: user.role,
+      role: membership.role,
       clientId: user.clientId,
+      companyId: membership.companyId,
     };
   }
 }

@@ -60,8 +60,8 @@ export class PropertiesController {
 
   @Post()
   @Roles('MANAGEMENT')
-  create(@Body() body: CreatePropertyDto) {
-    return this.properties.create(body);
+  create(@CurrentUser() user: AuthUserDto, @Body() body: CreatePropertyDto) {
+    return this.properties.create(user, body);
   }
 
   @Patch(':id')

@@ -14,13 +14,18 @@ class PrepareContractDto {
   @IsString()
   scopeSummary!: string;
 
+  @IsOptional()
   @IsString()
-  paymentSchedule!: string;
+  paymentSchedule?: string;
 }
 
 class InitialPaymentDto {
   @IsString()
   amount!: string;
+
+  @IsOptional()
+  @IsUUID()
+  installmentId?: string;
 }
 
 class CreateChangeOrderDto {
@@ -93,14 +98,14 @@ export class ContractsController {
 
   @Post('contracts/:id/prepare')
   @Roles('MANAGEMENT')
-  prepare(@Param('id') id: string, @Body() body: PrepareContractDto) {
-    return this.contracts.prepare(id, body);
+  prepare(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: PrepareContractDto) {
+    return this.contracts.prepare(user, id, body);
   }
 
   @Post('contracts/:id/submit')
   @Roles('MANAGEMENT')
-  submit(@Param('id') id: string) {
-    return this.contracts.submit(id);
+  submit(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.contracts.submit(user, id);
   }
 
   @Post('contracts/:id/approve')
@@ -118,7 +123,23 @@ export class ContractsController {
   @Post('contracts/:id/initial-payment')
   @Roles('FINANCE_ACCOUNTANT')
   initialPayment(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: InitialPaymentDto) {
-    return this.contracts.recordInitialPayment(user, id, body.amount);
+    return this.contracts.recordPayment(user, id, body);
+  }
+
+  @Post('contracts/:id/payments')
+  @Roles('FINANCE_ACCOUNTANT')
+  recordPayment(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: InitialPaymentDto) {
+    return this.contracts.recordPayment(user, id, body);
+  }
+
+  @Post('contracts/:id/payments/:paymentId/approve')
+  @Roles('MANAGEMENT')
+  approvePayment(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Param('paymentId') paymentId: string,
+  ) {
+    return this.contracts.approvePayment(user, id, paymentId);
   }
 
   @Get('change-orders')
@@ -151,8 +172,14 @@ export class ContractsController {
 
   @Post('change-orders/:id/send')
   @Roles('MANAGEMENT')
-  sendChangeOrder(@Param('id') id: string) {
-    return this.contracts.sendChangeOrder(id);
+  sendChangeOrder(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.contracts.sendChangeOrder(user, id);
+  }
+
+  @Post('change-orders/:id/approve')
+  @Roles('MANAGEMENT')
+  approveChangeOrder(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
+    return this.contracts.approveInternalChangeOrder(user, id);
   }
 
   @Post('change-orders/:id/client-response')

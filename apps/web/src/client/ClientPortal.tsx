@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { api, apiDownload, apiUpload } from '../api';
+import { confirmKeys, FormModal, useConfirm } from '../dialogs';
 import { LanguageSwitcher } from '../LanguageSwitcher';
 import { tError, tNav, tRole, useI18n } from '../i18n';
 import {
+  BellIcon,
   DesignIcon,
   DocumentIcon,
   HandoverIcon,
@@ -36,13 +38,15 @@ type PortalSummary = {
   customer: { fullName: string; phone: string | null; email: string | null } | null;
   properties: Array<{ id: string; name: string; address: string; city: string | null; unitLabel: string | null }>;
   designs: Array<{ id: string; title: string; status: string; revision: number; summary: string | null }>;
-  quotations: Array<{ id: string; status: string; version: number; sellTotal: Money }>;
+  quotations: Array<{ id: string; status: string; version: number; sellTotal: Money; taxAmount?: Money }>;
   contracts: Array<{
     id: string;
     status: string;
     scopeSummary: string | null;
     paymentSchedule: string | null;
     totalAmount: Money;
+    currentAmount?: Money;
+    installments?: Array<{ id: string; sequence: number; label: string; status: string; amount: Money; paidAmount: Money }>;
   }>;
   projects: Array<{ id: string; name: string; status: string }>;
   changeOrders: Array<{ id: string; title: string; status: string; amountDelta: Money }>;
@@ -81,6 +85,10 @@ type QuotationRow = {
   status: string;
   version: number;
   sellTotal: Money;
+  subtotal?: Money;
+  taxAmount?: Money;
+  taxRate?: string;
+  paymentTerms?: Array<{ id: string; sequence: number; label: string; percent: string; dueRule: string }>;
 };
 
 type QuotationDetail = QuotationRow & {
@@ -99,6 +107,18 @@ type ContractRow = {
   scopeSummary: string | null;
   paymentSchedule: string | null;
   totalAmount: Money;
+  currentAmount?: Money;
+  outstanding?: Money;
+  taxAmount?: Money;
+  installments?: Array<{
+    id: string;
+    sequence: number;
+    label: string;
+    status: string;
+    amount: Money;
+    paidAmount: Money;
+  }>;
+  payments?: Array<{ id: string; amount: Money; status: string; receiptNumber: string | null }>;
 };
 
 type ChangeOrderRow = {
@@ -128,6 +148,19 @@ type DocumentRow = {
   sizeBytes: number;
 };
 
+type NotificationRow = {
+  id: string;
+  title: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+};
+
+type Dashboard = {
+  money?: Record<string, Money>;
+  delays?: Record<string, number>;
+};
+
 const NAV = [
   { to: '/', nav: 'clientPortal', icon: HomeIcon },
   { to: '/properties', nav: 'properties', icon: PropertyIcon },
@@ -135,6 +168,7 @@ const NAV = [
   { to: '/designs', nav: 'designs', icon: DesignIcon },
   { to: '/payments', nav: 'payments', icon: PaymentIcon },
   { to: '/documents', nav: 'documents', icon: DocumentIcon },
+  { to: '/notifications', nav: 'notifications', icon: BellIcon },
   { to: '/handover', nav: 'handover', icon: HandoverIcon },
 ] as const;
 
@@ -181,7 +215,8 @@ export default function ClientPortal({ user, onLogout }: { user: ClientUser; onL
               <Route path="/quotations" element={<Navigate to="/payments" replace />} />
               <Route path="/contracts" element={<Navigate to="/payments" replace />} />
               <Route path="/change-orders" element={<Navigate to="/payments" replace />} />
-              <Route path="/documents" element={<DocumentsPage user={user} />} />
+              <Route path="/documents" element={<DocumentsPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/handover" element={<HandoverPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
@@ -269,6 +304,7 @@ function useLoad<T>(loader: () => Promise<T>, deps: unknown[] = []) {
 function HomePage() {
   const { t, locale } = useI18n();
   const { data, error } = useLoad(() => api<PortalSummary>('/portal/summary'));
+  const dashboard = useLoad(() => api<Dashboard>('/reports/dashboard'));
   const actions = useMemo(() => {
     if (!data) return [];
     const items: Array<{ to: string; label: string; status: string }> = [];
@@ -315,6 +351,29 @@ function HomePage() {
             </Card>
           ) : null}
 
+          {dashboard.data?.money ? (
+            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {Object.entries(dashboard.data.money).map(([key, value]) => (
+                <Card key={key}>
+                  <div className="text-sm text-stone-600">{t(`money.${key}`)}</div>
+                  <div className="mt-2 text-lg font-semibold">
+                    {formatMoney(value.amount, value.currency, locale)}
+                  </div>
+                </Card>
+              ))}
+            </section>
+          ) : null}
+          {dashboard.data?.delays ? (
+            <section className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+              {Object.entries(dashboard.data.delays).map(([key, value]) => (
+                <Card key={key}>
+                  <div className="text-sm text-stone-600">{t(`counts.${key}`)}</div>
+                  <div className="mt-2 text-lg font-semibold">{value}</div>
+                </Card>
+              ))}
+            </section>
+          ) : null}
+
           <section className="space-y-3">
             <h2 className="break-words text-xl font-semibold">
               {t('pages.pendingActions')}
@@ -344,6 +403,7 @@ function HomePage() {
             <HomeTile to="/designs" icon={<DesignIcon />} label={tNav('designs')} value={data.designs.length} />
             <HomeTile to="/payments" icon={<PaymentIcon />} label={tNav('payments')} value={data.quotations.length} />
             <HomeTile to="/documents" icon={<DocumentIcon />} label={tNav('documents')} value={null} />
+            <HomeTile to="/notifications" icon={<BellIcon />} label={tNav('notifications')} value={null} />
             <HomeTile to="/handover" icon={<HandoverIcon />} label={tNav('handover')} value={data.handovers.length} />
           </section>
         </>
@@ -509,10 +569,18 @@ function SectionList({
 
 function DesignsPage() {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const { data, error, reload } = useLoad(() => api<DesignRow[]>('/designs'));
   const [actionError, setActionError] = useState('');
 
   async function decide(id: string, decision: 'APPROVED' | 'REVISION_REQUESTED' | 'REJECTED') {
+    const confirmed =
+      decision === 'APPROVED'
+        ? await confirmKeys(confirm, t, 'confirm.approveDesignTitle', 'confirm.approveDesignBody', 'buttons.approve')
+        : decision === 'REVISION_REQUESTED'
+          ? await confirmKeys(confirm, t, 'confirm.reviseDesignTitle', 'confirm.reviseDesignBody', 'buttons.requestRevision')
+          : await confirmKeys(confirm, t, 'confirm.rejectDesignTitle', 'confirm.rejectDesignBody', 'buttons.reject', true);
+    if (!confirmed) return;
     setActionError('');
     try {
       await api(`/designs/${id}/client-decision`, { method: 'POST', body: JSON.stringify({ decision }) });
@@ -568,6 +636,7 @@ function DesignsPage() {
 
 function PaymentsPage() {
   const { t, locale } = useI18n();
+  const confirm = useConfirm();
   const quotations = useLoad(() => api<QuotationRow[]>('/quotations'));
   const contracts = useLoad(() => api<ContractRow[]>('/contracts'));
   const changeOrders = useLoad(() => api<ChangeOrderRow[]>('/change-orders'));
@@ -594,6 +663,11 @@ function PaymentsPage() {
   }
 
   async function respondQuotation(id: string, decision: 'ACCEPTED' | 'REJECTED') {
+    const confirmed =
+      decision === 'ACCEPTED'
+        ? await confirmKeys(confirm, t, 'confirm.acceptQuotationTitle', 'confirm.acceptQuotationBody', 'buttons.accept')
+        : await confirmKeys(confirm, t, 'confirm.rejectQuotationTitle', 'confirm.rejectQuotationBody', 'buttons.reject', true);
+    if (!confirmed) return;
     setActionError('');
     try {
       await api(`/quotations/${id}/client-response`, { method: 'POST', body: JSON.stringify({ decision }) });
@@ -607,6 +681,11 @@ function PaymentsPage() {
   }
 
   async function respondChange(id: string, decision: 'APPROVED' | 'REJECTED') {
+    const confirmed =
+      decision === 'APPROVED'
+        ? await confirmKeys(confirm, t, 'confirm.approveChangeTitle', 'confirm.approveChangeBody', 'buttons.approve')
+        : await confirmKeys(confirm, t, 'confirm.rejectChangeTitle', 'confirm.rejectChangeBody', 'buttons.reject', true);
+    if (!confirmed) return;
     setActionError('');
     try {
       await api(`/change-orders/${id}/client-response`, { method: 'POST', body: JSON.stringify({ decision }) });
@@ -651,6 +730,16 @@ function PaymentsPage() {
                     </div>
                   </div>
                 ))}
+                {detail.taxAmount ? (
+                  <p className="text-base text-stone-700">
+                    {t('common.tax')}: {formatMoney(detail.taxAmount.amount, detail.taxAmount.currency, locale)}
+                  </p>
+                ) : null}
+                {(detail.paymentTerms ?? []).map((term) => (
+                  <p key={term.id} className="text-base text-stone-700">
+                    {term.sequence}. {term.label} · {term.percent}%
+                  </p>
+                ))}
               </div>
             ) : null}
             {row.status === 'SENT' ? (
@@ -673,13 +762,29 @@ function PaymentsPage() {
         {(contracts.data ?? []).map((row) => (
           <Card key={row.id}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="text-lg font-semibold">{formatMoney(row.totalAmount.amount, row.totalAmount.currency, locale)}</div>
+              <div className="text-lg font-semibold">{formatMoney((row.currentAmount ?? row.totalAmount).amount, (row.currentAmount ?? row.totalAmount).currency, locale)}</div>
               <StatusBadge status={row.status} />
             </div>
             <p className="mt-3 text-base text-stone-700">
               {t('common.summary')}: {row.scopeSummary || t('common.notProvided')}
             </p>
-            {row.paymentSchedule ? <p className="mt-1 text-base text-stone-700">{row.paymentSchedule}</p> : null}
+            {row.outstanding ? (
+              <p className="mt-1 text-base text-stone-700">
+                {t('common.outstanding')}: {formatMoney(row.outstanding.amount, row.outstanding.currency, locale)}
+              </p>
+            ) : null}
+            {(row.installments ?? []).map((item) => (
+              <p key={item.id} className="mt-1 text-base text-stone-700">
+                {item.sequence}. {item.label}: {formatMoney(item.paidAmount.amount, item.paidAmount.currency, locale)} / {formatMoney(item.amount.amount, item.amount.currency, locale)}
+              </p>
+            ))}
+            {(row.payments ?? [])
+              .filter((payment) => payment.receiptNumber)
+              .map((payment) => (
+                <p key={payment.id} className="mt-1 text-base text-stone-700">
+                  {t('common.receipt')}: {payment.receiptNumber} · {formatMoney(payment.amount.amount, payment.amount.currency, locale)}
+                </p>
+              ))}
           </Card>
         ))}
       </section>
@@ -730,10 +835,59 @@ function PaymentsPage() {
   );
 }
 
-function DocumentsPage({ user }: { user: ClientUser }) {
+function NotificationsPage() {
   const { t } = useI18n();
+  const confirm = useConfirm();
+  const notifications = useLoad(() => api<NotificationRow[]>('/notifications'));
+  const [actionError, setActionError] = useState('');
+
+  async function markRead(row: NotificationRow) {
+    if (row.readAt) return;
+    if (!(await confirmKeys(confirm, t, 'confirm.markReadTitle', 'confirm.markReadBody', 'buttons.markRead'))) return;
+    setActionError('');
+    try {
+      await api(`/notifications/${row.id}/read`, { method: 'POST' });
+      notifications.reload();
+    } catch (err) {
+      setActionError(tError(err, 'common.actionFailed'));
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader icon={<BellIcon />} title={t('pages.notifications')} help={t('pages.notificationsHelp')} />
+      {notifications.error ? <ErrorText text={t('common.failedToLoad')} /> : null}
+      {actionError ? <ErrorText text={actionError} /> : null}
+      {!notifications.data && !notifications.error ? <p>{t('common.loading')}</p> : null}
+      {notifications.data?.length === 0 ? <EmptyState text={t('empty.noNotifications')} /> : null}
+      <div className="space-y-3">
+        {(notifications.data ?? []).map((row) => (
+          <Card key={row.id}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className={`text-lg ${row.readAt ? 'font-medium' : 'font-semibold'}`}>{row.title}</div>
+                <div className="mt-1 text-base text-stone-600">{row.body}</div>
+                <div className="mt-1 text-sm text-stone-500">
+                  {row.readAt ? t('pages.read') : t('pages.unread')} · {formatDate(row.createdAt)}
+                </div>
+              </div>
+              {row.readAt ? null : (
+                <SecondaryButton onClick={() => void markRead(row)}>{t('buttons.markRead')}</SecondaryButton>
+              )}
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DocumentsPage() {
+  const { t } = useI18n();
+  const confirm = useConfirm();
   const documents = useLoad(() => api<DocumentRow[]>('/documents'));
   const properties = useLoad(() => api<PropertyRow[]>('/properties'));
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [ownerId, setOwnerId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [actionError, setActionError] = useState('');
@@ -741,15 +895,16 @@ function DocumentsPage({ user }: { user: ClientUser }) {
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!file || !ownerId) return;
+    if (!(await confirmKeys(confirm, t, 'confirm.uploadTitle', 'confirm.uploadBody', 'buttons.upload'))) return;
     const form = new FormData();
     form.append('file', file);
     form.append('ownerType', 'property');
     form.append('ownerId', ownerId);
-    if (user.clientId) form.append('clientId', user.clientId);
     setActionError('');
     try {
       await apiUpload('/documents', form);
       setFile(null);
+      setUploadOpen(false);
       documents.reload();
     } catch (err) {
       setActionError(tError(err, 'common.actionFailed'));
@@ -761,7 +916,8 @@ function DocumentsPage({ user }: { user: ClientUser }) {
       <PageHeader icon={<DocumentIcon />} title={t('pages.documents')} />
       {documents.error || properties.error ? <ErrorText text={t('common.failedToLoad')} /> : null}
       {actionError ? <ErrorText text={actionError} /> : null}
-      <Card>
+      <PrimaryButton onClick={() => setUploadOpen(true)}>{t('buttons.upload')}</PrimaryButton>
+      <FormModal open={uploadOpen} title={t('pages.uploadFile')} onClose={() => setUploadOpen(false)}>
         <form onSubmit={upload} className="grid gap-3">
           <label className="block text-base">
             {t('common.selectProperty')}
@@ -790,7 +946,7 @@ function DocumentsPage({ user }: { user: ClientUser }) {
             {t('buttons.upload')}
           </PrimaryButton>
         </form>
-      </Card>
+      </FormModal>
       {!documents.data && !documents.error ? <p>{t('common.loading')}</p> : null}
       {documents.data?.length === 0 ? <EmptyState text={t('empty.noDocuments')} /> : null}
       <div className="space-y-3">
@@ -813,12 +969,19 @@ function DocumentsPage({ user }: { user: ClientUser }) {
 }
 
 function HandoverPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const confirm = useConfirm();
   const handovers = useLoad(() => api<HandoverRow[]>('/handover'));
   const projects = useLoad(() => api<ProjectRow[]>('/projects'));
+  const warranties = useLoad(() => api<Array<{ id: string; projectId: string; status: string; startsAt: string; endsAt: string; maintenanceRecords?: Array<{ id: string; title: string; status: string }> }>>('/warranties'));
   const [actionError, setActionError] = useState('');
 
   async function decide(id: string, decision: 'ACCEPTED' | 'REJECTED') {
+    const confirmed =
+      decision === 'ACCEPTED'
+        ? await confirmKeys(confirm, t, 'confirm.acceptHandoverTitle', 'confirm.acceptHandoverBody', 'buttons.accept')
+        : await confirmKeys(confirm, t, 'confirm.rejectHandoverTitle', 'confirm.rejectHandoverBody', 'buttons.reject', true);
+    if (!confirmed) return;
     setActionError('');
     try {
       await api(`/handover/${id}/client-decision`, { method: 'POST', body: JSON.stringify({ decision }) });
@@ -835,6 +998,25 @@ function HandoverPage() {
       {actionError ? <ErrorText text={actionError} /> : null}
       {!handovers.data && !handovers.error ? <p>{t('common.loading')}</p> : null}
       {handovers.data?.length === 0 ? <EmptyState text={t('empty.noHandover')} /> : null}
+      {(warranties.data ?? []).map((row) => {
+        const project = (projects.data ?? []).find((item) => item.id === row.projectId);
+        return (
+          <Card key={row.id}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <h2 className="text-xl font-semibold">{t('pages.warranty')}: {project?.name ?? t('pages.handover')}</h2>
+              <StatusBadge status={row.status} />
+            </div>
+            <p className="mt-2 text-base text-stone-700">
+              {formatDate(row.startsAt, locale)} → {formatDate(row.endsAt, locale)}
+            </p>
+            {(row.maintenanceRecords ?? []).map((item) => (
+              <p key={item.id} className="mt-1 text-base text-stone-700">
+                {item.title} · {item.status}
+              </p>
+            ))}
+          </Card>
+        );
+      })}
       <div className="space-y-3">
         {(handovers.data ?? []).map((row) => {
           const project = (projects.data ?? []).find((item) => item.id === row.projectId);
