@@ -21,6 +21,19 @@ html[lang="ar"] {
 body {
   margin: 0;
   min-height: 100vh;
+  overflow-x: hidden;
+}
+
+html[lang="ar"] h1,
+html[lang="ar"] h2,
+html[lang="ar"] p,
+html[lang="ar"] span,
+html[lang="ar"] button,
+html[lang="ar"] a,
+html[lang="ar"] label,
+html[lang="ar"] td,
+html[lang="ar"] th {
+  overflow-wrap: anywhere;
 }
 
 .staff-app {

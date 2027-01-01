@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -14,6 +14,24 @@ class CreatePropertyDto {
 
   @IsString()
   address!: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  unitLabel?: string;
+}
+
+class UpdatePropertyDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  address?: string;
 
   @IsOptional()
   @IsString()
@@ -44,5 +62,11 @@ export class PropertiesController {
   @Roles('MANAGEMENT')
   create(@Body() body: CreatePropertyDto) {
     return this.properties.create(body);
+  }
+
+  @Patch(':id')
+  @Roles('MANAGEMENT')
+  update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdatePropertyDto) {
+    return this.properties.update(user, id, body);
   }
 }

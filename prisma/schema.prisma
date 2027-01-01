@@ -521,6 +521,7 @@ model Handover {
   projectId  String         @db.Uuid
   clientId   String         @db.Uuid
   status     HandoverStatus @default(PENDING_INTERNAL_REVIEW)
+  notes      String?
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   project    Project        @relation(fields: [projectId], references: [id])

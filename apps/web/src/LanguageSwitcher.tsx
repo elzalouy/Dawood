@@ -28,7 +28,8 @@ export function LanguageSwitcher() {
               background: 'transparent',
               color: 'inherit',
               cursor: 'pointer',
-              padding: '0.25rem 0.5rem',
+              padding: '0.5rem 0.65rem',
+              minHeight: '2.75rem',
               font: 'inherit',
               fontWeight: selected ? 600 : 400,
             }}

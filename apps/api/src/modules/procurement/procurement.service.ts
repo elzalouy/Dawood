@@ -32,6 +32,18 @@ export class ProcurementService {
     });
   }
 
+  async update(id: string, input: { totalAmount?: string }) {
+    const row = await this.require(id);
+    if (row.status !== 'DRAFT') {
+      throw new DomainError('PROCUREMENT_GATE', 'Only draft records can be edited');
+    }
+    const money = input.totalAmount ? Money.from(input.totalAmount, row.currency) : null;
+    return this.prisma.purchaseRecord.update({
+      where: { id },
+      data: { totalAmount: money ? new Prisma.Decimal(money.amount) : row.totalAmount },
+    });
+  }
+
   async submit(id: string) {
     const row = await this.require(id);
     if (row.status !== 'DRAFT') throw new DomainError('PROCUREMENT_GATE', 'Only draft records can be submitted');
@@ -119,6 +131,22 @@ export class ProcurementService {
     return this.toExpenseDto(created);
   }
 
+  async updateExpense(id: string, input: { amount?: string; description?: string }) {
+    const row = await this.requireExpense(id);
+    if (row.status !== 'DRAFT') {
+      throw new DomainError('EXPENSE_GATE', 'Only draft expenses can be edited');
+    }
+    const money = input.amount ? Money.from(input.amount, row.currency) : null;
+    const updated = await this.prisma.expenseRecord.update({
+      where: { id },
+      data: {
+        amount: money ? new Prisma.Decimal(money.amount) : row.amount,
+        description: input.description ?? row.description,
+      },
+    });
+    return this.toExpenseDto(updated);
+  }
+
   async submitExpense(id: string) {
     const row = await this.requireExpense(id);
     if (row.status !== 'DRAFT') throw new DomainError('EXPENSE_GATE', 'Only draft expenses can be submitted');
@@ -200,6 +228,18 @@ export class ProcurementService {
         });
       }
       return item;
+    });
+  }
+
+  async updateStock(id: string, input: { name?: string; unit?: string }) {
+    const item = await this.prisma.stockItem.findUnique({ where: { id } });
+    if (!item) throw new DomainError('STOCK_NOT_FOUND', 'Stock item not found');
+    return this.prisma.stockItem.update({
+      where: { id },
+      data: {
+        name: input.name ?? item.name,
+        unit: input.unit ?? item.unit,
+      },
     });
   }
 

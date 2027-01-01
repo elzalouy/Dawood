@@ -2,13 +2,11 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAt
 import type { LucideIcon } from 'lucide-react';
 import {
   AlertCircle,
-  CheckCircle2,
-  CircleDashed,
   Inbox,
   LoaderCircle,
-  XCircle,
 } from 'lucide-react';
 import { useI18n } from './i18n';
+import { ActiveBadge as SharedActiveBadge, StatusBadge as SharedStatusBadge } from './status-ui';
 
 export function PageHeader({
   icon: Icon,
@@ -26,8 +24,8 @@ export function PageHeader({
           <Icon className="h-5 w-5" aria-hidden />
         </span>
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#1c1917]">{title}</h1>
-          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#6b6560]">{help}</p>
+          <h1 className="break-words text-2xl font-semibold tracking-tight text-[#1c1917]">{title}</h1>
+          <p className="mt-1 max-w-2xl break-words text-sm leading-relaxed text-[#6b6560]">{help}</p>
         </div>
       </div>
     </header>
@@ -71,7 +69,7 @@ export function Field({
     <label className="block text-sm font-medium text-[#3f3a36]">
       {label}
       <input
-        className="mt-1.5 w-full rounded-xl border border-[#e4d9c8] bg-white px-3 py-2.5 text-sm outline-none ring-[#c4b49a] focus:ring-2"
+        className="mt-1.5 min-h-11 w-full rounded-xl border border-[#e4d9c8] bg-white px-3 py-2.5 text-sm outline-none ring-[#c4b49a] focus:ring-2"
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -95,7 +93,7 @@ export function SelectField({
     <label className="block text-sm font-medium text-[#3f3a36]">
       {label}
       <select
-        className="mt-1.5 w-full rounded-xl border border-[#e4d9c8] bg-white px-3 py-2.5 text-sm outline-none ring-[#c4b49a] focus:ring-2"
+        className="mt-1.5 min-h-11 w-full rounded-xl border border-[#e4d9c8] bg-white px-3 py-2.5 text-sm outline-none ring-[#c4b49a] focus:ring-2"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -132,7 +130,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 export function PrimaryButton({ icon: Icon, children, className = '', ...props }: ButtonProps) {
   return (
     <button
-      className={`inline-flex items-center justify-center gap-2 rounded-xl bg-[#292524] px-3.5 py-2.5 text-sm font-medium text-[#f6f1e8] hover:bg-[#1c1917] disabled:opacity-50 ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#292524] px-3.5 py-2.5 text-sm font-medium text-[#f6f1e8] hover:bg-[#1c1917] disabled:opacity-50 ${className}`}
       {...props}
     >
       {Icon ? <Icon className="h-4 w-4" aria-hidden /> : null}
@@ -144,7 +142,7 @@ export function PrimaryButton({ icon: Icon, children, className = '', ...props }
 export function SecondaryButton({ icon: Icon, children, className = '', ...props }: ButtonProps) {
   return (
     <button
-      className={`inline-flex items-center justify-center gap-2 rounded-xl border border-[#e4d9c8] bg-white px-3 py-2 text-sm font-medium text-[#292524] hover:bg-[#f6f1e8] disabled:opacity-50 ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#e4d9c8] bg-white px-3 py-2.5 text-sm font-medium text-[#292524] hover:bg-[#f6f1e8] disabled:opacity-50 ${className}`}
       {...props}
     >
       {Icon ? <Icon className="h-4 w-4" aria-hidden /> : null}
@@ -156,7 +154,7 @@ export function SecondaryButton({ icon: Icon, children, className = '', ...props
 export function DangerButton({ icon: Icon, children, className = '', ...props }: ButtonProps) {
   return (
     <button
-      className={`inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-50 ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2.5 text-sm font-medium text-red-800 hover:bg-red-50 ${className}`}
       {...props}
     >
       {Icon ? <Icon className="h-4 w-4" aria-hidden /> : null}
@@ -202,62 +200,12 @@ export function EmptyState({
   );
 }
 
-function statusTone(status: string) {
-  if (
-    [
-      'APPROVED',
-      'ACCEPTED',
-      'PASSED',
-      'COMPLETED',
-      'HANDED_OVER',
-      'POSTED',
-      'PAID',
-      'RECEIVED',
-      'CONVERTED',
-      'QUALIFIED',
-      'READY_FOR_EXECUTION',
-      'CONTRACT_SIGNED',
-      'OPEN',
-    ].includes(status)
-  ) {
-    return { className: 'bg-emerald-100 text-emerald-900', Icon: CheckCircle2 };
-  }
-  if (['REJECTED', 'FAILED', 'CANCELLED', 'BLOCKED', 'REVERSED'].includes(status)) {
-    return { className: 'bg-red-100 text-red-800', Icon: XCircle };
-  }
-  if (
-    [
-      'PENDING',
-      'PENDING_APPROVAL',
-      'PENDING_CLIENT',
-      'PENDING_CLIENT_APPROVAL',
-      'PENDING_CLIENT_ACCEPTANCE',
-      'PENDING_INTERNAL_REVIEW',
-      'PENDING_INSPECTION',
-      'AWAITING_INITIAL_PAYMENT',
-      'DRAFT',
-      'NEW',
-      'SENT',
-      'READY',
-      'IN_PROGRESS',
-      'SCHEDULED',
-    ].includes(status)
-  ) {
-    return { className: 'bg-amber-100 text-amber-950', Icon: CircleDashed };
-  }
-  return { className: 'bg-stone-200 text-stone-800', Icon: CircleDashed };
+export function StatusBadge({ status }: { status: string }) {
+  return <SharedStatusBadge status={status} size="sm" />;
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  const { tStatus } = useI18n();
-  const tone = statusTone(status);
-  const Icon = tone.Icon;
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${tone.className}`}>
-      <Icon className="h-3.5 w-3.5" aria-hidden />
-      {tStatus(status)}
-    </span>
-  );
+export function ActiveBadge({ isActive }: { isActive: boolean }) {
+  return <SharedActiveBadge isActive={isActive} size="sm" />;
 }
 
 export function formatMoney(value: unknown) {
@@ -306,12 +254,12 @@ export function DataTable<T extends { id?: string }>({
 
   return (
     <>
-      <div className="hidden overflow-hidden rounded-2xl border border-[#e4d9c8] bg-[#fffcf7] md:block">
+      <div className="hidden overflow-x-auto rounded-2xl border border-[#e4d9c8] bg-[#fffcf7] md:block">
         <table className="min-w-full text-start text-sm">
           <thead className="bg-[#efe6d8] text-xs uppercase tracking-wide text-[#6b6560]">
             <tr>
               {columns.map((column, columnIndex) => (
-                <th key={`${column.header}-${columnIndex}`} className={`px-4 py-3 font-semibold ${column.className ?? ''}`}>
+                <th key={`${column.header}-${columnIndex}`} className={`break-words px-4 py-3 font-semibold ${column.className ?? ''}`}>
                   {column.header}
                 </th>
               ))}
@@ -321,7 +269,7 @@ export function DataTable<T extends { id?: string }>({
             {rows.map((row, index) => (
               <tr key={row.id ?? String(index)} className="border-t border-[#e4d9c8] align-top">
                 {columns.map((column, columnIndex) => (
-                  <td key={`${column.header}-${columnIndex}`} className={`px-4 py-3 ${column.className ?? ''}`}>
+                  <td key={`${column.header}-${columnIndex}`} className={`break-words px-4 py-3 ${column.className ?? ''}`}>
                     {column.render(row)}
                   </td>
                 ))}
@@ -334,9 +282,9 @@ export function DataTable<T extends { id?: string }>({
         {rows.map((row, index) => (
           <article key={row.id ?? String(index)} className="space-y-2 rounded-2xl border border-[#e4d9c8] bg-[#fffcf7] p-4">
             {columns.map((column, columnIndex) => (
-              <div key={`${column.header}-${columnIndex}`} className="flex items-start justify-between gap-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-[#6b6560]">{column.header}</div>
-                <div className="text-end text-sm text-[#1c1917]">{column.render(row)}</div>
+              <div key={`${column.header}-${columnIndex}`} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                <div className="break-words text-xs font-semibold uppercase tracking-wide text-[#6b6560]">{column.header}</div>
+                <div className="min-w-0 break-words text-sm text-[#1c1917] sm:text-end">{column.render(row)}</div>
               </div>
             ))}
           </article>

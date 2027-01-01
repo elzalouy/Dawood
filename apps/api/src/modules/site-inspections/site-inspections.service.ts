@@ -39,6 +39,28 @@ export class SiteInspectionsService {
     });
   }
 
+  async update(
+    actor: AuthUserDto,
+    id: string,
+    input: { measurements?: string; notes?: string },
+  ) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const inspection = await this.prisma.siteInspection.findUnique({ where: { id } });
+    if (!inspection) throw new DomainError('INSPECTION_NOT_FOUND', 'Inspection not found');
+    if (inspection.status === 'CANCELLED') {
+      throw new DomainError('INSPECTION_GATE', 'Cancelled inspections cannot be edited');
+    }
+    return this.prisma.siteInspection.update({
+      where: { id },
+      data: {
+        measurements: input.measurements === undefined ? inspection.measurements : input.measurements,
+        notes: input.notes === undefined ? inspection.notes : input.notes,
+      },
+    });
+  }
+
   async complete(
     actor: AuthUserDto,
     id: string,

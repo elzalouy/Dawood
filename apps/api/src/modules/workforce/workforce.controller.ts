@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -16,6 +16,20 @@ class CreateWorkerDto {
   @IsOptional()
   @IsUUID()
   userId?: string;
+
+  @IsOptional()
+  @IsString()
+  salaryAmount?: string;
+}
+
+class UpdateWorkerDto {
+  @IsOptional()
+  @IsString()
+  fullName?: string;
+
+  @IsOptional()
+  @IsString()
+  trade?: string;
 
   @IsOptional()
   @IsString()
@@ -44,6 +58,12 @@ export class WorkforceController {
   @Roles('MANAGEMENT')
   create(@Body() body: CreateWorkerDto) {
     return this.workforce.create(body);
+  }
+
+  @Patch('workers/:id')
+  @Roles('MANAGEMENT')
+  update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateWorkerDto) {
+    return this.workforce.update(user, id, body);
   }
 
   @Post('assign')

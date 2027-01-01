@@ -88,6 +88,17 @@ export class ProjectsService {
     return this.prisma.workItem.findMany({ orderBy: { createdAt: 'desc' } });
   }
 
+  async update(actor: AuthUserDto, id: string, input: { name?: string }) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const project = await this.get(actor, id);
+    return this.prisma.project.update({
+      where: { id: project.id },
+      data: { name: input.name ?? project.name },
+    });
+  }
+
   async createWorkItem(input: { projectId: string; title: string }) {
     const project = await this.prisma.project.findUnique({ where: { id: input.projectId } });
     if (!project) throw new DomainError('PROJECT_NOT_FOUND', 'Project not found');
@@ -98,6 +109,17 @@ export class ProjectsService {
         title: input.title,
         status: 'NOT_STARTED',
       },
+    });
+  }
+
+  async updateWorkItem(actor: AuthUserDto, id: string, input: { title?: string }) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const item = await this.requireWorkItem(id);
+    return this.prisma.workItem.update({
+      where: { id: item.id },
+      data: { title: input.title ?? item.title },
     });
   }
 
@@ -179,6 +201,32 @@ export class ProjectsService {
     });
   }
 
+  async updateDailyReport(
+    actor: AuthUserDto,
+    id: string,
+    input: { summary?: string; progressNote?: string },
+  ) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const report = await this.prisma.dailyReport.findUnique({ where: { id } });
+    if (!report) throw new DomainError('NOT_FOUND', 'Record not found');
+    if (actor.role === 'EXECUTION_TEAM_WORKER' && report.authorId !== actor.id) {
+      throw new DomainError('FORBIDDEN', 'Workers can report only on assigned projects');
+    }
+    const summary = input.summary ?? report.summary;
+    if (!summary.trim()) {
+      throw new DomainError('REPORT_GATE', 'Daily report summary is required');
+    }
+    return this.prisma.dailyReport.update({
+      where: { id },
+      data: {
+        summary,
+        progressNote: input.progressNote === undefined ? report.progressNote : input.progressNote,
+      },
+    });
+  }
+
   listDailyReports(actor: AuthUserDto) {
     if (actor.role === 'CLIENT') {
       return this.prisma.dailyReport.findMany({
@@ -199,6 +247,17 @@ export class ProjectsService {
   listHandovers(actor: AuthUserDto) {
     return this.prisma.handover.findMany({
       where: actor.role === 'CLIENT' ? { clientId: actor.clientId ?? '' } : undefined,
+    });
+  }
+
+  async updateHandover(actor: AuthUserDto, id: string, input: { notes?: string }) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const handover = await this.requireHandover(id);
+    return this.prisma.handover.update({
+      where: { id },
+      data: { notes: input.notes === undefined ? handover.notes : input.notes },
     });
   }
 

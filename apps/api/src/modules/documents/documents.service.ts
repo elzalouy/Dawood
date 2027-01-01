@@ -62,6 +62,20 @@ export class DocumentsService {
     });
   }
 
+  async update(actor: AuthUserDto, id: string, input: { fileName?: string }) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const doc = await this.prisma.document.findUnique({ where: { id } });
+    if (!doc) throw new DomainError('DOCUMENT_NOT_FOUND', 'Document not found');
+    const fileName = (input.fileName ?? doc.fileName).trim();
+    if (!fileName) throw new DomainError('FILE_REQUIRED', 'A file is required');
+    return this.prisma.document.update({
+      where: { id },
+      data: { fileName },
+    });
+  }
+
   async download(actor: AuthUserDto, id: string) {
     const doc = await this.prisma.document.findUnique({ where: { id } });
     if (!doc) throw new DomainError('DOCUMENT_NOT_FOUND', 'Document not found');

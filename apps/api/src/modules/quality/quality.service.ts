@@ -36,6 +36,21 @@ export class QualityService {
     });
   }
 
+  async update(actor: AuthUserDto, id: string, input: { notes?: string }) {
+    if (actor.role !== 'QUALITY_PROCUREMENT_ENGINEER' && actor.role !== 'SUPER_ADMIN') {
+      throw new DomainError('FORBIDDEN', 'Only Quality & Procurement Engineer runs Quality Control');
+    }
+    const check = await this.prisma.qualityCheck.findUnique({ where: { id } });
+    if (!check) throw new DomainError('QUALITY_NOT_FOUND', 'Quality check not found');
+    if (check.status !== 'PENDING') {
+      throw new DomainError('QUALITY_GATE', 'A finished check cannot be edited. Create a new check after rework.');
+    }
+    return this.prisma.qualityCheck.update({
+      where: { id },
+      data: { notes: input.notes === undefined ? check.notes : input.notes },
+    });
+  }
+
   async decide(
     actor: AuthUserDto,
     id: string,

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -62,6 +62,32 @@ class CreateStockDto {
   unit!: string;
 }
 
+class UpdatePurchaseDto {
+  @IsOptional()
+  @IsString()
+  totalAmount?: string;
+}
+
+class UpdateExpenseDto {
+  @IsOptional()
+  @IsString()
+  amount?: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+}
+
+class UpdateStockDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  unit?: string;
+}
+
 class MoveStockDto {
   @IsIn(['IN', 'OUT'])
   direction!: 'IN' | 'OUT';
@@ -84,6 +110,12 @@ export class ProcurementController {
   @Roles('QUALITY_PROCUREMENT_ENGINEER')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreatePurchaseDto) {
     return this.procurement.create(user, body);
+  }
+
+  @Patch('procurement/:id')
+  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  updatePurchase(@Param('id') id: string, @Body() body: UpdatePurchaseDto) {
+    return this.procurement.update(id, body);
   }
 
   @Post('procurement/:id/submit')
@@ -126,6 +158,12 @@ export class ProcurementController {
     return this.procurement.createExpense(user, body);
   }
 
+  @Patch('expenses/:id')
+  @Roles('QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  updateExpense(@Param('id') id: string, @Body() body: UpdateExpenseDto) {
+    return this.procurement.updateExpense(id, body);
+  }
+
   @Post('expenses/:id/submit')
   @Roles('QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
   submitExpense(@Param('id') id: string) {
@@ -154,6 +192,12 @@ export class ProcurementController {
   @Roles('QUALITY_PROCUREMENT_ENGINEER')
   createStock(@Body() body: CreateStockDto) {
     return this.procurement.createStock(body);
+  }
+
+  @Patch('stock/:id')
+  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  updateStock(@Param('id') id: string, @Body() body: UpdateStockDto) {
+    return this.procurement.updateStock(id, body);
   }
 
   @Post('stock/:id/move')

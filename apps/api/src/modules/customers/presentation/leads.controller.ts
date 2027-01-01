@@ -25,6 +25,28 @@ class CreateLeadDto {
   siteAddress?: string;
 }
 
+class UpdateLeadDto {
+  @IsOptional()
+  @IsString()
+  fullName?: string;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  source?: string;
+
+  @IsOptional()
+  @IsString()
+  siteAddress?: string;
+}
+
 class LeadStatusDto {
   @IsIn(LEAD_STATUSES)
   status!: LeadStatus;
@@ -54,6 +76,12 @@ export class LeadsController {
   @Roles('MANAGEMENT')
   get(@Param('id') id: string) {
     return this.customers.getLead(id);
+  }
+
+  @Patch(':id')
+  @Roles('MANAGEMENT')
+  update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateLeadDto) {
+    return this.customers.updateLead(user, id, body);
   }
 
   @Patch(':id/status')

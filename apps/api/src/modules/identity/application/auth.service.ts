@@ -48,6 +48,45 @@ export class AuthService {
     return users;
   }
 
+  async updateUser(
+    actorId: string,
+    id: string,
+    input: { fullName?: string; role?: Role; isActive?: boolean },
+  ) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new DomainError('NOT_FOUND', 'Record not found');
+    if (id === actorId && input.isActive === false) {
+      throw new DomainError('FORBIDDEN', 'You cannot deactivate your own account');
+    }
+    if (input.role === 'CLIENT' && !user.clientId) {
+      throw new DomainError('CLIENT_ID_REQUIRED', 'Client users need a clientId');
+    }
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        fullName: input.fullName ?? user.fullName,
+        role: input.role ?? user.role,
+        isActive: input.isActive ?? user.isActive,
+        clientId: input.role && input.role !== 'CLIENT' ? null : user.clientId,
+      },
+    });
+    await this.audit.record(this.prisma, {
+      actorId,
+      action: 'USER_UPDATED',
+      resource: 'user',
+      resourceId: user.id,
+      detail: { role: updated.role, isActive: updated.isActive },
+    });
+    return {
+      id: updated.id,
+      email: updated.email,
+      fullName: updated.fullName,
+      role: updated.role,
+      clientId: updated.clientId,
+      isActive: updated.isActive,
+    };
+  }
+
   async createUser(input: {
     email: string;
     password: string;

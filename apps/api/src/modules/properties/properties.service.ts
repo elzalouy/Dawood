@@ -40,4 +40,24 @@ export class PropertiesService {
       },
     });
   }
+
+  async update(
+    actor: AuthUserDto,
+    id: string,
+    input: { name?: string; address?: string; city?: string; unitLabel?: string },
+  ) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const property = await this.get(actor, id);
+    return this.prisma.property.update({
+      where: { id: property.id },
+      data: {
+        name: input.name ?? property.name,
+        address: input.address ?? property.address,
+        city: input.city ?? property.city,
+        unitLabel: input.unitLabel === undefined ? property.unitLabel : input.unitLabel,
+      },
+    });
+  }
 }

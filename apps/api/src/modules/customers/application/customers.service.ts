@@ -44,6 +44,24 @@ export class CustomersService {
     });
   }
 
+  async updateLead(
+    _actor: AuthUserDto,
+    id: string,
+    input: { fullName?: string; phone?: string; email?: string; source?: string; siteAddress?: string },
+  ) {
+    const lead = await this.getLead(id);
+    return this.prisma.lead.update({
+      where: { id },
+      data: {
+        fullName: input.fullName ?? lead.fullName,
+        phone: input.phone ?? lead.phone,
+        email: input.email === undefined ? lead.email : input.email,
+        source: input.source === undefined ? lead.source : input.source,
+        siteAddress: input.siteAddress === undefined ? lead.siteAddress : input.siteAddress,
+      },
+    });
+  }
+
   async changeLeadStatus(actor: AuthUserDto, id: string, status: LeadStatus, reason?: string) {
     const lead = await this.getLead(id);
     if (!ALLOWED[lead.status].includes(status)) {
@@ -154,5 +172,26 @@ export class CustomersService {
       return { id: customer.id, fullName: customer.fullName, phone: customer.phone, email: customer.email };
     }
     return customer;
+  }
+
+  async updateCustomer(
+    actor: AuthUserDto,
+    id: string,
+    input: { fullName?: string; phone?: string; email?: string; notes?: string },
+  ) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit customer records');
+    }
+    const customer = await this.prisma.customer.findUnique({ where: { id } });
+    if (!customer) throw new DomainError('CUSTOMER_NOT_FOUND', 'Customer not found');
+    return this.prisma.customer.update({
+      where: { id },
+      data: {
+        fullName: input.fullName ?? customer.fullName,
+        phone: input.phone ?? customer.phone,
+        email: input.email === undefined ? customer.email : input.email,
+        notes: input.notes === undefined ? customer.notes : input.notes,
+      },
+    });
   }
 }

@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { IsEmail, IsIn, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
-import { Role, ROLES } from '@dawood/contracts';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
+import { AuthUserDto, Role, ROLES } from '@dawood/contracts';
+import { CurrentUser } from '../../../common/current-user.decorator';
 import { Roles } from '../../../common/roles.decorator';
 import { AuthService } from '../application/auth.service';
 
@@ -23,6 +24,20 @@ class CreateUserDto {
   clientId?: string;
 }
 
+class UpdateUserDto {
+  @IsOptional()
+  @IsString()
+  fullName?: string;
+
+  @IsOptional()
+  @IsIn(ROLES)
+  role?: Role;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
 @Controller('users')
 export class UsersController {
   constructor(private readonly auth: AuthService) {}
@@ -37,5 +52,11 @@ export class UsersController {
   @Roles('SUPER_ADMIN')
   create(@Body() body: CreateUserDto) {
     return this.auth.createUser(body);
+  }
+
+  @Patch(':id')
+  @Roles('SUPER_ADMIN')
+  update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateUserDto) {
+    return this.auth.updateUser(user.id, id, body);
   }
 }

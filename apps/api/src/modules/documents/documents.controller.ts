@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   StreamableFile,
   UploadedFile,
@@ -25,6 +26,12 @@ class UploadMetaDto {
   @IsOptional()
   @IsUUID()
   clientId?: string;
+}
+
+class UpdateDocumentDto {
+  @IsOptional()
+  @IsString()
+  fileName?: string;
 }
 
 @Controller('documents')
@@ -59,6 +66,17 @@ export class DocumentsController {
     @Body() body: UploadMetaDto,
   ) {
     return this.documents.upload(user, file, body);
+  }
+
+  @Patch(':id')
+  @Roles(
+    'MANAGEMENT',
+    'INTERIOR_DESIGN_ENGINEER',
+    'QUALITY_PROCUREMENT_ENGINEER',
+    'FINANCE_ACCOUNTANT',
+  )
+  update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateDocumentDto) {
+    return this.documents.update(user, id, body);
   }
 
   @Get(':id/download')

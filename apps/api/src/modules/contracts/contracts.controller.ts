@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -38,6 +38,26 @@ class CreateChangeOrderDto {
   clientFacing?: boolean;
 }
 
+class UpdateContractDto {
+  @IsOptional()
+  @IsString()
+  scopeSummary?: string;
+
+  @IsOptional()
+  @IsString()
+  paymentSchedule?: string;
+}
+
+class UpdateChangeOrderDto {
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  amountDelta?: string;
+}
+
 class ChangeOrderDecisionDto {
   @IsIn(['APPROVED', 'REJECTED'])
   decision!: 'APPROVED' | 'REJECTED';
@@ -63,6 +83,12 @@ export class ContractsController {
   @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.get(user, id);
+  }
+
+  @Patch('contracts/:id')
+  @Roles('MANAGEMENT')
+  updateContract(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateContractDto) {
+    return this.contracts.update(user, id, body);
   }
 
   @Post('contracts/:id/prepare')
@@ -111,6 +137,16 @@ export class ContractsController {
   @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
   getChangeOrder(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.getChangeOrder(user, id);
+  }
+
+  @Patch('change-orders/:id')
+  @Roles('MANAGEMENT')
+  updateChangeOrder(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Body() body: UpdateChangeOrderDto,
+  ) {
+    return this.contracts.updateChangeOrder(user, id, body);
   }
 
   @Post('change-orders/:id/send')

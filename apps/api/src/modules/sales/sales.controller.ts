@@ -39,6 +39,12 @@ class BoqItemDto {
   unitCost!: string;
 }
 
+class UpdateQuotationDto {
+  @IsOptional()
+  @IsString()
+  validityDate?: string;
+}
+
 class ClientQuotationDto {
   @IsIn(['ACCEPTED', 'REJECTED'])
   decision!: 'ACCEPTED' | 'REJECTED';
@@ -64,6 +70,12 @@ export class SalesController {
   @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.sales.get(user, id);
+  }
+
+  @Patch(':id')
+  @Roles('MANAGEMENT')
+  update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateQuotationDto) {
+    return this.sales.update(user, id, body);
   }
 
   @Post(':id/items')

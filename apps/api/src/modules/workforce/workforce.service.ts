@@ -48,6 +48,32 @@ export class WorkforceService {
     });
   }
 
+  async update(
+    actor: AuthUserDto,
+    id: string,
+    input: { fullName?: string; trade?: string; salaryAmount?: string },
+  ) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const worker = await this.prisma.worker.findUnique({ where: { id } });
+    if (!worker) throw new DomainError('WORKER_NOT_FOUND', 'Worker not found');
+    const salary =
+      input.salaryAmount === undefined
+        ? worker.salaryAmount
+        : input.salaryAmount
+          ? new Prisma.Decimal(Money.from(input.salaryAmount, worker.salaryCurrency).amount)
+          : null;
+    return this.prisma.worker.update({
+      where: { id },
+      data: {
+        fullName: input.fullName ?? worker.fullName,
+        trade: input.trade === undefined ? worker.trade : input.trade,
+        salaryAmount: salary,
+      },
+    });
+  }
+
   async assign(workerId: string, projectId: string) {
     const worker = await this.prisma.worker.findUnique({ where: { id: workerId } });
     if (!worker) throw new DomainError('WORKER_NOT_FOUND', 'Worker not found');

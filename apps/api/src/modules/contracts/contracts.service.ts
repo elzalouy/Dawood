@@ -46,6 +46,24 @@ export class ContractsService {
     });
   }
 
+  async update(actor: AuthUserDto, id: string, input: { scopeSummary?: string; paymentSchedule?: string }) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const contract = await this.requireContract(id);
+    if (contract.status !== 'DRAFT') {
+      throw new DomainError('CONTRACT_GATE', 'Only a draft contract can be edited');
+    }
+    const updated = await this.prisma.contract.update({
+      where: { id },
+      data: {
+        scopeSummary: input.scopeSummary === undefined ? contract.scopeSummary : input.scopeSummary,
+        paymentSchedule: input.paymentSchedule === undefined ? contract.paymentSchedule : input.paymentSchedule,
+      },
+    });
+    return this.toContractDto(actor, updated);
+  }
+
   async prepare(id: string, input: { scopeSummary: string; paymentSchedule: string }) {
     const contract = await this.requireContract(id);
     if (contract.status !== 'DRAFT') {
@@ -192,6 +210,29 @@ export class ContractsService {
       },
     });
     return this.toChangeOrderDto(row);
+  }
+
+  async updateChangeOrder(
+    actor: AuthUserDto,
+    id: string,
+    input: { title?: string; amountDelta?: string },
+  ) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const row = await this.requireChangeOrder(id);
+    if (row.status !== 'DRAFT') {
+      throw new DomainError('CHANGE_ORDER_GATE', 'Only a draft change order can be edited');
+    }
+    const amount = input.amountDelta === undefined ? row.amountDelta : new Prisma.Decimal(Money.from(input.amountDelta, row.currency).amount);
+    const updated = await this.prisma.changeOrder.update({
+      where: { id },
+      data: {
+        title: input.title ?? row.title,
+        amountDelta: amount,
+      },
+    });
+    return this.toChangeOrderDto(updated);
   }
 
   async sendChangeOrder(id: string) {

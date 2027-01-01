@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -42,6 +42,16 @@ export class SiteInspectionsController {
   @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateInspectionDto) {
     return this.inspections.create(user, body);
+  }
+
+  @Patch(':id')
+  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER')
+  update(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Body() body: CompleteInspectionDto,
+  ) {
+    return this.inspections.update(user, id, body);
   }
 
   @Post(':id/complete')

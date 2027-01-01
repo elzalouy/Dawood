@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -11,6 +11,16 @@ class CreateDesignDto {
 
   @IsString()
   title!: string;
+
+  @IsOptional()
+  @IsString()
+  summary?: string;
+}
+
+class UpdateDesignDto {
+  @IsOptional()
+  @IsString()
+  title?: string;
 
   @IsOptional()
   @IsString()
@@ -36,6 +46,12 @@ export class DesignController {
   @Roles('INTERIOR_DESIGN_ENGINEER')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateDesignDto) {
     return this.designs.create(user, body);
+  }
+
+  @Patch(':id')
+  @Roles('INTERIOR_DESIGN_ENGINEER', 'MANAGEMENT')
+  update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateDesignDto) {
+    return this.designs.update(user, id, body);
   }
 
   @Post(':id/submit-review')

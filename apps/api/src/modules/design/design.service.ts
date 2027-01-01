@@ -58,6 +58,27 @@ export class DesignService {
     });
   }
 
+  async update(
+    actor: AuthUserDto,
+    id: string,
+    input: { title?: string; summary?: string },
+  ) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const design = await this.require(id);
+    if (design.status !== 'DRAFT' && design.status !== 'REVISION_REQUESTED') {
+      throw new DomainError('DESIGN_GATE', 'Only draft or revision designs can be edited');
+    }
+    return this.prisma.designPackage.update({
+      where: { id },
+      data: {
+        title: input.title ?? design.title,
+        summary: input.summary === undefined ? design.summary : input.summary,
+      },
+    });
+  }
+
   async submitReview(id: string) {
     const design = await this.require(id);
     if (design.status !== 'DRAFT' && design.status !== 'REVISION_REQUESTED') {

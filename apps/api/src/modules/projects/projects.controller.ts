@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto, WORK_ITEM_STATUSES } from '@dawood/contracts';
 import { WorkItemStatus } from '@prisma/client';
@@ -56,6 +56,34 @@ class StartHandoverDto {
   projectId!: string;
 }
 
+class UpdateProjectDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+}
+
+class UpdateWorkItemDto {
+  @IsOptional()
+  @IsString()
+  title?: string;
+}
+
+class UpdateDailyReportDto {
+  @IsOptional()
+  @IsString()
+  summary?: string;
+
+  @IsOptional()
+  @IsString()
+  progressNote?: string;
+}
+
+class UpdateHandoverDto {
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
 class HandoverDecisionDto {
   @IsIn(['ACCEPTED', 'REJECTED'])
   decision!: 'ACCEPTED' | 'REJECTED';
@@ -77,6 +105,12 @@ export class ProjectsController {
     return this.projects.create(body.contractId, body.name);
   }
 
+  @Patch('projects/:id')
+  @Roles('MANAGEMENT')
+  updateProject(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateProjectDto) {
+    return this.projects.update(user, id, body);
+  }
+
   @Get('projects/:id')
   @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT', 'FINANCE_ACCOUNTANT')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
@@ -93,6 +127,12 @@ export class ProjectsController {
   @Roles('MANAGEMENT')
   createWorkItem(@Body() body: CreateWorkItemDto) {
     return this.projects.createWorkItem(body);
+  }
+
+  @Patch('work-items/:id')
+  @Roles('MANAGEMENT')
+  updateWorkItem(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateWorkItemDto) {
+    return this.projects.updateWorkItem(user, id, body);
   }
 
   @Post('work-items/:id/assign')
@@ -113,6 +153,16 @@ export class ProjectsController {
     return this.projects.listDailyReports(user);
   }
 
+  @Patch('daily-reports/:id')
+  @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER')
+  updateDailyReport(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id') id: string,
+    @Body() body: UpdateDailyReportDto,
+  ) {
+    return this.projects.updateDailyReport(user, id, body);
+  }
+
   @Post('daily-reports')
   @Roles('MANAGEMENT', 'EXECUTION_TEAM_WORKER')
   createDailyReport(@CurrentUser() user: AuthUserDto, @Body() body: DailyReportDto) {
@@ -129,6 +179,12 @@ export class ProjectsController {
   @Roles('MANAGEMENT')
   startHandover(@Body() body: StartHandoverDto) {
     return this.projects.startHandover(body.projectId);
+  }
+
+  @Patch('handover/:id')
+  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER')
+  updateHandover(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateHandoverDto) {
+    return this.projects.updateHandover(user, id, body);
   }
 
   @Post('handover/:id/internal-pass')

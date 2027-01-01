@@ -60,6 +60,28 @@ export class SalesService {
     return this.toDto(actor, created);
   }
 
+  async update(
+    actor: AuthUserDto,
+    id: string,
+    input: { validityDate?: string },
+  ) {
+    if (actor.role === 'CLIENT') {
+      throw new DomainError('FORBIDDEN', 'Clients cannot edit staff records');
+    }
+    const quotation = await this.requireDraft(id);
+    return this.get(
+      actor,
+      (
+        await this.prisma.quotation.update({
+          where: { id: quotation.id },
+          data: {
+            validityDate: input.validityDate ? new Date(input.validityDate) : quotation.validityDate,
+          },
+        })
+      ).id,
+    );
+  }
+
   async addItem(
     actor: AuthUserDto,
     quotationId: string,

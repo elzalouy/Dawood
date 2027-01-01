@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
@@ -10,6 +10,12 @@ class CreateQualityDto {
   @IsUUID()
   workItemId!: string;
 
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+class UpdateQualityDto {
   @IsOptional()
   @IsString()
   notes?: string;
@@ -51,6 +57,12 @@ export class QualityController {
   @Roles('QUALITY_PROCUREMENT_ENGINEER')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateQualityDto) {
     return this.quality.create(user, body);
+  }
+
+  @Patch(':id')
+  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateQualityDto) {
+    return this.quality.update(user, id, body);
   }
 
   @Post(':id/decide')

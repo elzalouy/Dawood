@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
-import { t, tStatus, useI18n } from '../i18n';
+import { t } from '../i18n';
+import { labelStatus, StatusBadge as SharedStatusBadge } from '../status-ui';
+
+export { labelStatus };
 
 export function PageHeader({
   icon,
@@ -24,38 +27,7 @@ export function PageHeader({
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  useI18n();
-  const tone = statusTone(status);
-  return (
-    <span className={`inline-flex max-w-full items-center break-words rounded-full px-3 py-1.5 text-sm font-semibold sm:text-base ${tone}`}>
-      {labelStatus(status)}
-    </span>
-  );
-}
-
-export function labelStatus(status: string) {
-  const translated = tStatus(status);
-  return translated === `status.${status}` ? status.replaceAll('_', ' ') : translated;
-}
-
-function statusTone(status: string) {
-  if (['APPROVED', 'ACCEPTED', 'PASSED', 'COMPLETED', 'HANDED_OVER', 'POSTED'].includes(status)) {
-    return 'bg-emerald-100 text-emerald-900';
-  }
-  if (
-    ['PENDING_CLIENT_APPROVAL', 'SENT', 'PENDING_CLIENT', 'PENDING_CLIENT_ACCEPTANCE', 'AWAITING_INITIAL_PAYMENT'].includes(
-      status,
-    )
-  ) {
-    return 'bg-amber-100 text-amber-950';
-  }
-  if (['REJECTED', 'FAILED', 'CANCELLED', 'BLOCKED'].includes(status)) {
-    return 'bg-rose-100 text-rose-900';
-  }
-  if (['REVISION_REQUESTED', 'REWORK_REQUIRED', 'ON_HOLD'].includes(status)) {
-    return 'bg-orange-100 text-orange-950';
-  }
-  return 'bg-stone-200 text-stone-800';
+  return <SharedStatusBadge status={status} />;
 }
 
 export function Card({ children }: { children: ReactNode }) {

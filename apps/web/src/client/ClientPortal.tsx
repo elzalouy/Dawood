@@ -23,7 +23,6 @@ import {
   formatBytes,
   formatDate,
   formatMoney,
-  labelStatus,
 } from './client-ui';
 
 type ClientUser = {
@@ -154,7 +153,7 @@ export default function ClientPortal({ user, onLogout }: { user: ClientUser; onL
           </nav>
           <div className="mt-auto space-y-3 pt-6">
             <LanguageSwitcher />
-            <button type="button" onClick={onLogout} className="block text-sm font-medium text-stone-700 underline">
+            <button type="button" onClick={onLogout} className="inline-flex min-h-11 items-center text-sm font-medium text-stone-700 underline">
               {t('buttons.signOut')}
             </button>
           </div>
@@ -165,7 +164,7 @@ export default function ClientPortal({ user, onLogout }: { user: ClientUser; onL
             <Brand user={user} compact />
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <LanguageSwitcher />
-              <button type="button" onClick={onLogout} className="text-sm font-medium underline">
+              <button type="button" onClick={onLogout} className="inline-flex min-h-11 items-center text-sm font-medium underline">
                 {t('buttons.signOut')}
               </button>
             </div>
@@ -716,7 +715,7 @@ function PaymentsPage() {
           <Card key={row.id}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <div className="break-words text-lg font-semibold">{labelStatus(row.kind)}</div>
+                <StatusBadge status={row.kind} />
                 <div className="mt-1 text-base text-stone-600">{formatDate(row.postedAt, locale)}</div>
               </div>
               <div className="space-y-2 sm:text-end">
