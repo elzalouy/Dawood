@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequirePermissions } from '../../common/permissions.decorator';
 import { DesignService } from './design.service';
 
 class CreateDesignDto {
@@ -37,37 +37,37 @@ export class DesignController {
   constructor(private readonly designs: DesignService) {}
 
   @Get()
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'CLIENT')
+  @RequirePermissions('designs.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.designs.list(user);
   }
 
   @Post()
-  @Roles('INTERIOR_DESIGN_ENGINEER')
+  @RequirePermissions('designs.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateDesignDto) {
     return this.designs.create(user, body);
   }
 
   @Patch(':id')
-  @Roles('INTERIOR_DESIGN_ENGINEER', 'MANAGEMENT')
+  @RequirePermissions('designs.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateDesignDto) {
     return this.designs.update(user, id, body);
   }
 
   @Post(':id/submit-review')
-  @Roles('INTERIOR_DESIGN_ENGINEER', 'MANAGEMENT')
+  @RequirePermissions('designs.submit_review')
   submitReview(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.designs.submitReview(user, id);
   }
 
   @Post(':id/submit-client')
-  @Roles('INTERIOR_DESIGN_ENGINEER', 'MANAGEMENT')
+  @RequirePermissions('designs.submit_client')
   submitClient(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.designs.submitClient(user, id);
   }
 
   @Post(':id/client-decision')
-  @Roles('CLIENT')
+  @RequirePermissions('designs.client_decide')
   clientDecision(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,

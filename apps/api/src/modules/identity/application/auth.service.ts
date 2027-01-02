@@ -6,6 +6,8 @@ import { AuthUserDto, Role } from '@dawood/contracts';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../../shared/audit.service';
 import { companyIdOf } from '../../../common/tenant';
+import { PermissionResolverService } from './permission-resolver.service';
+import { RolesService } from './roles.service';
 
 @Injectable()
 export class AuthService {
@@ -13,6 +15,8 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
+    private readonly resolver: PermissionResolverService,
+    private readonly roles: RolesService,
   ) {}
 
   async login(email: string, password: string) {
@@ -27,11 +31,7 @@ export class AuthService {
       throw new DomainError('UNAUTHENTICATED', 'Invalid email or password');
     }
     const dto = await this.toDto(user);
-    const accessToken = await this.jwt.signAsync({
-      sub: user.id,
-      role: user.role,
-      clientId: user.clientId,
-    });
+    const accessToken = await this.sign(user.id, dto.role, user.clientId, dto.companyId);
     await this.audit.record(this.prisma, {
       actorId: user.id,
       companyId: dto.companyId,
@@ -81,6 +81,9 @@ export class AuthService {
           isActive: updated.isActive,
         },
       });
+      if (input.role) {
+        await this.syncMembershipRole(user.companyId, user.id, updated.role);
+      }
     }
     await this.audit.record(this.prisma, {
       actorId: actor.id,
@@ -146,6 +149,7 @@ export class AuthService {
       });
       return created;
     });
+    await this.syncMembershipRole(companyId, user.id, user.role);
     await this.audit.record(this.prisma, {
       actorId: actor.id,
       companyId,
@@ -157,10 +161,40 @@ export class AuthService {
     return this.toDto(user);
   }
 
-  async resolveMembership(userId: string) {
+  async switchCompany(actor: AuthUserDto, companyId: string) {
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: {
+        userId: actor.id,
+        companyId,
+        isActive: true,
+        company: { isActive: true },
+      },
+    });
+    if (!membership) {
+      throw new DomainError('FORBIDDEN', 'No active membership for that company');
+    }
+    await this.prisma.user.update({
+      where: { id: actor.id },
+      data: { companyId, role: membership.role },
+    });
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: actor.id } });
+    const dto = await this.toDto(user, companyId);
+    const accessToken = await this.sign(user.id, dto.role, user.clientId, dto.companyId);
+    await this.audit.record(this.prisma, {
+      actorId: actor.id,
+      companyId,
+      action: 'COMPANY_SWITCHED',
+      resource: 'company',
+      resourceId: companyId,
+    });
+    return { accessToken, user: dto };
+  }
+
+  async resolveMembership(userId: string, companyId?: string) {
     const membership = await this.prisma.companyMembership.findFirst({
       where: {
         userId,
+        ...(companyId ? { companyId } : {}),
         isActive: true,
         company: { isActive: true },
       },
@@ -172,25 +206,54 @@ export class AuthService {
     return membership;
   }
 
-  private async toDto(user: {
-    id: string;
-    email: string;
-    fullName: string;
-    role: Role;
-    clientId: string | null;
-    companyId: string;
-  }): Promise<AuthUserDto> {
-    const membership = await this.resolveMembership(user.id);
-    if (membership.companyId !== user.companyId) {
-      throw new DomainError('UNAUTHENTICATED', 'Company membership does not match this user');
-    }
+  private async toDto(
+    user: {
+      id: string;
+      email: string;
+      fullName: string;
+      role: Role;
+      clientId: string | null;
+      companyId: string;
+    },
+    companyId?: string,
+  ): Promise<AuthUserDto> {
+    const membership = await this.resolveMembership(user.id, companyId ?? user.companyId);
+    await this.roles.ensureDefaults(membership.companyId);
+    const access = await this.resolver.resolve(user.id, membership.companyId);
     return {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
-      role: membership.role,
+      role: access.role,
       clientId: user.clientId,
       companyId: membership.companyId,
+      isPlatformAdmin: access.isPlatformAdmin,
+      permissions: access.permissions,
+      memberships: access.memberships,
     };
+  }
+
+  private async sign(userId: string, role: Role, clientId: string | null, companyId: string) {
+    return this.jwt.signAsync({
+      sub: userId,
+      role,
+      clientId,
+      companyId,
+    });
+  }
+
+  private async syncMembershipRole(companyId: string, userId: string, roleCode: Role) {
+    await this.roles.ensureDefaults(companyId);
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: { companyId, userId },
+    });
+    const role = await this.prisma.companyRole.findFirst({
+      where: { companyId, code: roleCode },
+    });
+    if (!membership || !role) return;
+    await this.prisma.companyMembershipRole.deleteMany({ where: { membershipId: membership.id } });
+    await this.prisma.companyMembershipRole.create({
+      data: { companyId, membershipId: membership.id, roleId: role.id },
+    });
   }
 }

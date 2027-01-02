@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
 import { AuthUserDto, Role, ROLES } from '@dawood/contracts';
 import { CurrentUser } from '../../../common/current-user.decorator';
-import { Roles } from '../../../common/roles.decorator';
+import { RequirePermissions } from '../../../common/permissions.decorator';
 import { AuthService } from '../application/auth.service';
 
 class CreateUserDto {
@@ -43,19 +43,19 @@ export class UsersController {
   constructor(private readonly auth: AuthService) {}
 
   @Get()
-  @Roles('SUPER_ADMIN')
+  @RequirePermissions('users.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.auth.listUsers(user);
   }
 
   @Post()
-  @Roles('SUPER_ADMIN')
+  @RequirePermissions('users.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateUserDto) {
     return this.auth.createUser(user, body);
   }
 
   @Patch(':id')
-  @Roles('SUPER_ADMIN')
+  @RequirePermissions('users.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateUserDto) {
     return this.auth.updateUser(user, id, body);
   }

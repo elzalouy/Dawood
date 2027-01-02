@@ -41,6 +41,54 @@ export class ProjectsService {
     });
   }
 
+  lookup(actor: AuthUserDto) {
+    const companyId = companyIdOf(actor);
+    if (actor.role === 'CLIENT') {
+      return this.prisma.project.findMany({
+        where: { companyId, clientId: actor.clientId ?? '' },
+        select: { id: true, name: true, status: true },
+      });
+    }
+    if (actor.role === 'EXECUTION_TEAM_WORKER') {
+      return this.prisma.project.findMany({
+        where: {
+          companyId,
+          OR: [
+            { workItems: { some: { assignedTo: actor.id } } },
+            { assignments: { some: { worker: { userId: actor.id } } } },
+          ],
+        },
+        select: { id: true, name: true, status: true },
+      });
+    }
+    return this.prisma.project.findMany({
+      where: { companyId },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, status: true },
+    });
+  }
+
+  lookupWorkItems(actor: AuthUserDto) {
+    const companyId = companyIdOf(actor);
+    if (actor.role === 'EXECUTION_TEAM_WORKER') {
+      return this.prisma.workItem.findMany({
+        where: { companyId, assignedTo: actor.id },
+        select: { id: true, title: true, status: true, projectId: true },
+      });
+    }
+    if (actor.role === 'CLIENT') {
+      return this.prisma.workItem.findMany({
+        where: { companyId, clientId: actor.clientId ?? '' },
+        select: { id: true, title: true, status: true, projectId: true },
+      });
+    }
+    return this.prisma.workItem.findMany({
+      where: { companyId },
+      orderBy: { title: 'asc' },
+      select: { id: true, title: true, status: true, projectId: true },
+    });
+  }
+
   async get(actor: AuthUserDto, id: string) {
     const project = await this.prisma.project.findFirst({
       where: { id, companyId: companyIdOf(actor) },

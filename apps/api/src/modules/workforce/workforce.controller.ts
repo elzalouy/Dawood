@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequireAnyPermissions, RequirePermissions } from '../../common/permissions.decorator';
 import { WorkforceService } from './workforce.service';
 
 class CreateWorkerDto {
@@ -48,26 +48,32 @@ class AssignWorkerDto {
 export class WorkforceController {
   constructor(private readonly workforce: WorkforceService) {}
 
+  @Get('lookup')
+  @RequireAnyPermissions('workforce.lookup', 'workforce.read')
+  lookup(@CurrentUser() user: AuthUserDto) {
+    return this.workforce.lookup(user);
+  }
+
   @Get()
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'EXECUTION_TEAM_WORKER')
+  @RequirePermissions('workforce.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.workforce.list(user);
   }
 
   @Post('workers')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('workforce.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateWorkerDto) {
     return this.workforce.create(user, body);
   }
 
   @Patch('workers/:id')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('workforce.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateWorkerDto) {
     return this.workforce.update(user, id, body);
   }
 
   @Post('assign')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('workforce.assign')
   assign(@CurrentUser() user: AuthUserDto, @Body() body: AssignWorkerDto) {
     return this.workforce.assign(user, body.workerId, body.projectId);
   }

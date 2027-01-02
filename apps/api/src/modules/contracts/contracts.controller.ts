@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequirePermissions } from '../../common/permissions.decorator';
 import { ContractsService } from './contracts.service';
 
 class CreateContractDto {
@@ -73,67 +73,67 @@ export class ContractsController {
   constructor(private readonly contracts: ContractsService) {}
 
   @Get('contracts')
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  @RequirePermissions('contracts.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.contracts.list(user);
   }
 
   @Post('contracts')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('contracts.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateContractDto) {
     return this.contracts.create(user, body.quotationId);
   }
 
   @Get('contracts/:id')
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  @RequirePermissions('contracts.read')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.get(user, id);
   }
 
   @Patch('contracts/:id')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('contracts.update')
   updateContract(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateContractDto) {
     return this.contracts.update(user, id, body);
   }
 
   @Post('contracts/:id/prepare')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('contracts.prepare')
   prepare(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: PrepareContractDto) {
     return this.contracts.prepare(user, id, body);
   }
 
   @Post('contracts/:id/submit')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('contracts.submit')
   submit(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.submit(user, id);
   }
 
   @Post('contracts/:id/approve')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('contracts.approve')
   approve(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.approve(user, id);
   }
 
   @Post('contracts/:id/sign')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('contracts.sign')
   sign(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.sign(user, id);
   }
 
   @Post('contracts/:id/initial-payment')
-  @Roles('FINANCE_ACCOUNTANT')
+  @RequirePermissions('contracts.record_payment')
   initialPayment(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: InitialPaymentDto) {
     return this.contracts.recordPayment(user, id, body);
   }
 
   @Post('contracts/:id/payments')
-  @Roles('FINANCE_ACCOUNTANT')
+  @RequirePermissions('contracts.record_payment')
   recordPayment(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: InitialPaymentDto) {
     return this.contracts.recordPayment(user, id, body);
   }
 
   @Post('contracts/:id/payments/:paymentId/approve')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('contracts.approve_payment')
   approvePayment(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -143,25 +143,25 @@ export class ContractsController {
   }
 
   @Get('change-orders')
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  @RequirePermissions('change_orders.read')
   changeOrders(@CurrentUser() user: AuthUserDto) {
     return this.contracts.listChangeOrders(user);
   }
 
   @Post('change-orders')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('change_orders.create')
   createChangeOrder(@CurrentUser() user: AuthUserDto, @Body() body: CreateChangeOrderDto) {
     return this.contracts.createChangeOrder(user, body);
   }
 
   @Get('change-orders/:id')
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  @RequirePermissions('change_orders.read')
   getChangeOrder(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.getChangeOrder(user, id);
   }
 
   @Patch('change-orders/:id')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('change_orders.update')
   updateChangeOrder(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -171,19 +171,19 @@ export class ContractsController {
   }
 
   @Post('change-orders/:id/send')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('change_orders.send')
   sendChangeOrder(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.sendChangeOrder(user, id);
   }
 
   @Post('change-orders/:id/approve')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('change_orders.approve')
   approveChangeOrder(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.contracts.approveInternalChangeOrder(user, id);
   }
 
   @Post('change-orders/:id/client-response')
-  @Roles('CLIENT')
+  @RequirePermissions('change_orders.client_respond')
   clientRespond(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,

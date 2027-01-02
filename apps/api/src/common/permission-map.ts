@@ -35,7 +35,7 @@ const PREFIXES: Array<{ prefix: string; read: Permission; write: Permission }> =
 
 export function permissionForRequest(method: string, rawPath: string): Permission | null {
   const path = rawPath.replace(/^\/api\/v1/, '').split('?')[0] || '/';
-  if (path === '/auth/me' || path === '/health') return null;
+  if (path === '/auth/me' || path === '/auth/switch-company' || path === '/health') return null;
   const match = PREFIXES.find((row) => path === row.prefix || path.startsWith(`${row.prefix}/`));
   if (!match) return null;
   return method.toUpperCase() === 'GET' ? match.read : match.write;

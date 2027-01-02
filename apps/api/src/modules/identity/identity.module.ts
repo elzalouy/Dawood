@@ -8,6 +8,7 @@ import { UsersController } from './presentation/users.controller';
 import { RolesController } from './presentation/roles.controller';
 import { AuthService } from './application/auth.service';
 import { RolesService } from './application/roles.service';
+import { PermissionResolverService } from './application/permission-resolver.service';
 import { JwtStrategy } from './infrastructure/jwt.strategy';
 
 @Module({
@@ -23,7 +24,7 @@ import { JwtStrategy } from './infrastructure/jwt.strategy';
     }),
   ],
   controllers: [AuthController, UsersController, RolesController],
-  providers: [AuthService, RolesService, JwtStrategy, AuditService],
-  exports: [AuthService, RolesService],
+  providers: [AuthService, RolesService, PermissionResolverService, JwtStrategy, AuditService],
+  exports: [AuthService, RolesService, PermissionResolverService],
 })
 export class IdentityModule {}

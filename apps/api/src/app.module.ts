@@ -2,7 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtAuthGuard } from './common/jwt-auth.guard';
-import { RolesGuard } from './common/roles.guard';
+import { AuthorizationGuard } from './common/authorization.guard';
+import { PermissionResolverService } from './modules/identity/application/permission-resolver.service';
 import { ListPageInterceptor } from './common/list-page.interceptor';
 import { PrismaModule } from './prisma/prisma.module';
 import { IdentityModule } from './modules/identity/identity.module';
@@ -51,8 +52,9 @@ import { OutboxModule } from './shared/outbox.module';
     PortalModule,
   ],
   providers: [
+    PermissionResolverService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
-    { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: AuthorizationGuard },
     { provide: APP_INTERCEPTOR, useClass: ListPageInterceptor },
   ],
 })

@@ -10,7 +10,7 @@ import {
 } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequireAnyPermissions, RequirePermissions } from '../../common/permissions.decorator';
 import { ProcurementService } from './procurement.service';
 
 class PurchaseLineDto {
@@ -233,50 +233,56 @@ class SubstitutionDecisionDto {
 export class ProcurementController {
   constructor(private readonly procurement: ProcurementService) {}
 
+  @Get('suppliers/lookup')
+  @RequireAnyPermissions('suppliers.lookup', 'procurement.read')
+  lookupSuppliers(@CurrentUser() user: AuthUserDto) {
+    return this.procurement.lookupSuppliers(user);
+  }
+
   @Get('procurement')
-  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('procurement.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.procurement.list(user);
   }
 
   @Post('procurement')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('procurement.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreatePurchaseDto) {
     return this.procurement.create(user, body);
   }
 
   @Patch('procurement/:id')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('procurement.update')
   updatePurchase(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdatePurchaseDto) {
     return this.procurement.update(user, id, body);
   }
 
   @Post('procurement/:id/submit')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('procurement.submit')
   submit(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.procurement.submit(user, id);
   }
 
   @Post('procurement/:id/approve')
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('procurement.approve')
   approve(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.procurement.approve(user, id);
   }
 
   @Post('procurement/:id/pay')
-  @Roles('FINANCE_ACCOUNTANT')
+  @RequirePermissions('procurement.pay')
   pay(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.procurement.pay(user, id);
   }
 
   @Post('procurement/:id/receive')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('procurement.receive')
   receive(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: ReceivePurchaseDto) {
     return this.procurement.receive(user, id, body);
   }
 
   @Post('procurement/:id/amendments')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('procurement.amend')
   createAmendment(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -286,19 +292,19 @@ export class ProcurementController {
   }
 
   @Post('amendments/:id/approve')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('procurement.approve_amendment')
   approveAmendment(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.procurement.approveAmendment(user, id);
   }
 
   @Get('receipts')
-  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('receipts.read')
   receipts(@CurrentUser() user: AuthUserDto) {
     return this.procurement.listReceipts(user);
   }
 
   @Post('receipts/:id/inspect')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('receipts.inspect')
   inspect(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -308,91 +314,91 @@ export class ProcurementController {
   }
 
   @Get('expenses')
-  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('expenses.read')
   expenses(@CurrentUser() user: AuthUserDto) {
     return this.procurement.listExpenses(user);
   }
 
   @Post('expenses')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('expenses.create')
   createExpense(@CurrentUser() user: AuthUserDto, @Body() body: CreateExpenseDto) {
     return this.procurement.createExpense(user, body);
   }
 
   @Patch('expenses/:id')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('expenses.update')
   updateExpense(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateExpenseDto) {
     return this.procurement.updateExpense(user, id, body);
   }
 
   @Post('expenses/:id/submit')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('expenses.submit')
   submitExpense(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.procurement.submitExpense(user, id);
   }
 
   @Post('expenses/:id/approve')
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('expenses.approve')
   approveExpense(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.procurement.approveExpense(user, id);
   }
 
   @Post('expenses/:id/pay')
-  @Roles('FINANCE_ACCOUNTANT')
+  @RequirePermissions('expenses.pay')
   payExpense(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.procurement.payExpense(user, id);
   }
 
   @Get('stock')
-  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('stock.read')
   stock(@CurrentUser() user: AuthUserDto) {
     return this.procurement.listStock(user);
   }
 
   @Post('stock')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('stock.create')
   createStock(@CurrentUser() user: AuthUserDto, @Body() body: CreateStockDto) {
     return this.procurement.createStock(user, body);
   }
 
   @Patch('stock/:id')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('stock.update')
   updateStock(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateStockDto) {
     return this.procurement.updateStock(user, id, body);
   }
 
   @Post('stock/:id/move')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('stock.move')
   moveStock(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: MoveStockDto) {
     return this.procurement.moveStock(user, id, body.direction, body.quantity);
   }
 
   @Get('material-usage')
-  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('material_usage.read')
   usage(@CurrentUser() user: AuthUserDto) {
     return this.procurement.listUsage(user);
   }
 
   @Post('material-usage')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('material_usage.create')
   recordUsage(@CurrentUser() user: AuthUserDto, @Body() body: UsageDto) {
     return this.procurement.recordUsage(user, body);
   }
 
   @Get('substitutions')
-  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('substitutions.read')
   substitutions(@CurrentUser() user: AuthUserDto) {
     return this.procurement.listSubstitutions(user);
   }
 
   @Post('substitutions')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('substitutions.create')
   requestSubstitution(@CurrentUser() user: AuthUserDto, @Body() body: SubstitutionDto) {
     return this.procurement.requestSubstitution(user, body);
   }
 
   @Post('substitutions/:id/decision')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('substitutions.decide')
   decideSubstitution(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,

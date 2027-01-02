@@ -2,7 +2,7 @@ import { Controller, Get, Param } from '@nestjs/common';
 import { AuthUserDto } from '@dawood/contracts';
 import { DomainError } from '@dawood/shared-kernel';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequirePermissions } from '../../common/permissions.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { companyIdOf } from '../../common/tenant';
 
@@ -11,7 +11,7 @@ export class PortalController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get('summary')
-  @Roles('CLIENT')
+  @RequirePermissions('portal.read')
   async summary(@CurrentUser() user: AuthUserDto) {
     const clientId = this.requireClient(user);
     const companyId = companyIdOf(user);
@@ -139,7 +139,7 @@ export class PortalController {
   }
 
   @Get('contracts/:id')
-  @Roles('CLIENT')
+  @RequirePermissions('portal.read')
   async contract(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     const clientId = this.requireClient(user);
     const row = await this.prisma.contract.findFirst({

@@ -29,6 +29,8 @@ import {
   X,
 } from "lucide-react";
 import { api, apiDownload, apiUpload } from "./api";
+import { can, type WebUser } from "./auth";
+import type { PermissionMeta } from "@dawood/contracts";
 import { confirmKeys, FormModal, useConfirm } from "./dialogs";
 import { tError, tStatus, useI18n } from "./i18n";
 import {
@@ -63,10 +65,11 @@ type Role =
   | "FINANCE_ACCOUNTANT"
   | "CLIENT";
 
-type User = { id: string; role: Role; clientId: string | null };
+type User = WebUser;
 
-function can(user: User, ...roles: Role[]) {
-  return user.role === "SUPER_ADMIN" || roles.includes(user.role);
+async function loadLookup(path: string) {
+  const data = await api<any[] | { items?: any[] }>(path);
+  return Array.isArray(data) ? data : (data.items ?? []);
 }
 
 const STAFF_ROLES: Role[] = [
@@ -234,7 +237,7 @@ export function LeadsPage({ user }: { user: User }) {
       setError(tError(err, "common.actionFailed"));
     }
   }
-  if (!can(user, "MANAGEMENT")) return <p>{t("common.managementOnly")}</p>;
+  if (!can(user, "leads.read")) return <p>{t("common.forbidden")}</p>;
   return (
     <div className="space-y-5">
       <PageHeader
@@ -243,13 +246,15 @@ export function LeadsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      <PrimaryButton
-        icon={Plus}
-        type="button"
-        onClick={() => setCreateOpen(true)}
-      >
-        {t("pages.createLead")}
-      </PrimaryButton>
+      {can(user, "leads.create") ? (
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createLead")}
+        </PrimaryButton>
+      ) : null}
       <FormModal
         open={createOpen}
         title={t("pages.createLead")}
@@ -330,14 +335,16 @@ export function LeadsPage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (lead) => (
               <ActionRow>
-                <SecondaryButton
-                  icon={Pencil}
-                  type="button"
-                  onClick={() => startEdit(lead)}
-                >
-                  {t("buttons.edit")}
-                </SecondaryButton>
-                {lead.status === "NEW" ? (
+                {can(user, "leads.update") ? (
+                  <SecondaryButton
+                    icon={Pencil}
+                    type="button"
+                    onClick={() => startEdit(lead)}
+                  >
+                    {t("buttons.edit")}
+                  </SecondaryButton>
+                ) : null}
+                {can(user, "leads.change_status") && lead.status === "NEW" ? (
                   <SecondaryButton
                     icon={Check}
                     type="button"
@@ -346,7 +353,8 @@ export function LeadsPage({ user }: { user: User }) {
                     {t("buttons.qualify")}
                   </SecondaryButton>
                 ) : null}
-                {[
+                {can(user, "leads.convert") &&
+                [
                   "QUALIFIED",
                   "SITE_VISIT_SCHEDULED",
                   "SITE_VISIT_COMPLETED",
@@ -382,11 +390,11 @@ export function PropertiesPage({ user }: { user: User }) {
   const [editAddress, setEditAddress] = useState("");
   const [editCity, setEditCity] = useState("");
   useEffect(() => {
-    if (can(user, "MANAGEMENT"))
-      api<any[]>("/customers")
+    if (can(user, "customers.lookup", "customers.read"))
+      loadLookup("/customers/lookup")
         .then(setCustomers)
         .catch(() => undefined);
-  }, [user.role]);
+  }, [user.permissions]);
   async function create(event: FormEvent) {
     event.preventDefault();
     if (
@@ -452,7 +460,7 @@ export function PropertiesPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "properties.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -490,7 +498,7 @@ export function PropertiesPage({ user }: { user: User }) {
           </PrimaryButton>
         </form>
       </FormModal>
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "properties.update") ? (
         <FormModal
           open={Boolean(editing)}
           title={t("buttons.edit")}
@@ -540,7 +548,7 @@ export function PropertiesPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              can(user, "MANAGEMENT") ? (
+              can(user, "properties.update") ? (
                 <SecondaryButton
                   icon={Pencil}
                   type="button"
@@ -573,16 +581,10 @@ export function InspectionsPage({ user }: { user: User }) {
   const [cancelling, setCancelling] = useState<any | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   useEffect(() => {
-    api<any[]>("/properties")
+    loadLookup("/properties/lookup")
       .then(setProperties)
       .catch(() => undefined);
   }, []);
-  const canWrite = can(
-    user,
-    "MANAGEMENT",
-    "INTERIOR_DESIGN_ENGINEER",
-    "QUALITY_PROCUREMENT_ENGINEER",
-  );
   const propertyName = (id: string) =>
     properties.find((p) => p.id === id)?.name ?? shortId(id);
   async function create(event: FormEvent) {
@@ -695,7 +697,7 @@ export function InspectionsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {canWrite ? (
+      {can(user, "inspections.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -732,7 +734,7 @@ export function InspectionsPage({ user }: { user: User }) {
           </PrimaryButton>
         </form>
       </FormModal>
-      {canWrite ? (
+      {can(user, "inspections.update") ? (
         <FormModal
           open={Boolean(editing)}
           title={t("buttons.edit")}
@@ -762,7 +764,7 @@ export function InspectionsPage({ user }: { user: User }) {
           </form>
         </FormModal>
       ) : null}
-      {canWrite ? (
+      {can(user, "inspections.cancel") ? (
         <FormModal
           open={Boolean(cancelling)}
           title={t("buttons.cancelInspection")}
@@ -814,9 +816,16 @@ export function InspectionsPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              canWrite ? (
+              can(
+                user,
+                "inspections.update",
+                "inspections.complete",
+                "inspections.cancel",
+              ) ? (
                 <ActionRow>
-                  {row.status !== "CANCELLED" && row.status !== "COMPLETED" ? (
+                  {can(user, "inspections.update") &&
+                  row.status !== "CANCELLED" &&
+                  row.status !== "COMPLETED" ? (
                     <SecondaryButton
                       icon={Pencil}
                       type="button"
@@ -825,7 +834,9 @@ export function InspectionsPage({ user }: { user: User }) {
                       {t("buttons.edit")}
                     </SecondaryButton>
                   ) : null}
-                  {row.status !== "COMPLETED" && row.status !== "CANCELLED" ? (
+                  {can(user, "inspections.complete") &&
+                  row.status !== "COMPLETED" &&
+                  row.status !== "CANCELLED" ? (
                     <SecondaryButton
                       icon={Check}
                       type="button"
@@ -834,7 +845,9 @@ export function InspectionsPage({ user }: { user: User }) {
                       {t("buttons.complete")}
                     </SecondaryButton>
                   ) : null}
-                  {row.status !== "COMPLETED" && row.status !== "CANCELLED" ? (
+                  {can(user, "inspections.cancel") &&
+                  row.status !== "COMPLETED" &&
+                  row.status !== "CANCELLED" ? (
                     <SecondaryButton
                       icon={X}
                       type="button"
@@ -869,7 +882,7 @@ export function DesignsPage({ user }: { user: User }) {
   const [editTitle, setEditTitle] = useState("");
   const [editSummary, setEditSummary] = useState("");
   useEffect(() => {
-    api<any[]>("/properties")
+    loadLookup("/properties/lookup")
       .then(setProperties)
       .catch(() => undefined);
   }, []);
@@ -946,7 +959,7 @@ export function DesignsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "INTERIOR_DESIGN_ENGINEER") ? (
+      {can(user, "designs.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -979,7 +992,7 @@ export function DesignsPage({ user }: { user: User }) {
           </PrimaryButton>
         </form>
       </FormModal>
-      {can(user, "INTERIOR_DESIGN_ENGINEER", "MANAGEMENT") ? (
+      {can(user, "designs.update") ? (
         <FormModal
           open={Boolean(editing)}
           title={t("buttons.edit")}
@@ -1031,7 +1044,7 @@ export function DesignsPage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (row) => (
               <ActionRow>
-                {can(user, "INTERIOR_DESIGN_ENGINEER", "MANAGEMENT") &&
+                {can(user, "designs.update") &&
                 (row.status === "DRAFT" ||
                   row.status === "REVISION_REQUESTED") ? (
                   <SecondaryButton
@@ -1042,7 +1055,7 @@ export function DesignsPage({ user }: { user: User }) {
                     {t("buttons.edit")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "INTERIOR_DESIGN_ENGINEER", "MANAGEMENT") &&
+                {can(user, "designs.submit_review") &&
                 (row.status === "DRAFT" ||
                   row.status === "REVISION_REQUESTED") ? (
                   <SecondaryButton
@@ -1065,7 +1078,7 @@ export function DesignsPage({ user }: { user: User }) {
                     {t("buttons.submitReview")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "INTERIOR_DESIGN_ENGINEER", "MANAGEMENT") &&
+                {can(user, "designs.submit_client") &&
                 row.status === "SUBMITTED_FOR_REVIEW" ? (
                   <SecondaryButton
                     icon={Send}
@@ -1087,7 +1100,7 @@ export function DesignsPage({ user }: { user: User }) {
                     {t("buttons.sendToClient")}
                   </SecondaryButton>
                 ) : null}
-                {user.role === "CLIENT" &&
+                {can(user, "designs.client_decide") &&
                 row.status === "PENDING_CLIENT_APPROVAL" ? (
                   <>
                     <SecondaryButton
@@ -1161,11 +1174,11 @@ export function QuotationsPage({ user }: { user: User }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [termDrafts, setTermDrafts] = useState<any[]>([]);
   useEffect(() => {
-    if (can(user, "MANAGEMENT"))
-      api<any[]>("/designs")
+    if (can(user, "designs.read"))
+      loadLookup("/designs")
         .then(setDesigns)
         .catch(() => undefined);
-  }, [user.role]);
+  }, [user.permissions]);
   async function open(id: string) {
     try {
       const row = await api<any>(`/quotations/${id}`);
@@ -1375,7 +1388,7 @@ export function QuotationsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "quotations.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -1439,7 +1452,7 @@ export function QuotationsPage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (row) => (
               <ActionRow>
-                {can(user, "MANAGEMENT") && row.status === "DRAFT" ? (
+                {can(user, "quotations.update") && row.status === "DRAFT" ? (
                   <>
                     <SecondaryButton
                       icon={Pencil}
@@ -1457,7 +1470,8 @@ export function QuotationsPage({ user }: { user: User }) {
                     </SecondaryButton>
                   </>
                 ) : null}
-                {user.role === "CLIENT" && row.status === "SENT" ? (
+                {can(user, "quotations.client_respond") &&
+                row.status === "SENT" ? (
                   <>
                     <SecondaryButton
                       icon={Check}
@@ -1498,7 +1512,8 @@ export function QuotationsPage({ user }: { user: User }) {
             <p className="text-sm">
               {t("common.amount")}: {formatMoney(selected.sellTotal)}
             </p>
-            {user.role !== "CLIENT" && selected.internalCost ? (
+            {can(user, "quotations.internal_cost.read") &&
+            selected.internalCost ? (
               <p className="text-sm">
                 {t("common.internalCost")}: {formatMoney(selected.internalCost)}
               </p>
@@ -1506,11 +1521,11 @@ export function QuotationsPage({ user }: { user: User }) {
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium">{t("common.paymentTerms")}</p>
-            {(can(user, "MANAGEMENT") && selected.status === "DRAFT"
+            {(can(user, "quotations.update") && selected.status === "DRAFT"
               ? termDrafts
               : (selected.paymentTerms ?? [])
             ).map((term: any, index: number) =>
-              can(user, "MANAGEMENT") && selected.status === "DRAFT" ? (
+              can(user, "quotations.update") && selected.status === "DRAFT" ? (
                 <div
                   key={term.id ?? index}
                   className="grid gap-2 md:grid-cols-3"
@@ -1548,7 +1563,7 @@ export function QuotationsPage({ user }: { user: User }) {
                 </p>
               ),
             )}
-            {can(user, "MANAGEMENT") && selected.status === "DRAFT" ? (
+            {can(user, "quotations.update") && selected.status === "DRAFT" ? (
               <SecondaryButton
                 icon={Save}
                 type="button"
@@ -1574,7 +1589,8 @@ export function QuotationsPage({ user }: { user: User }) {
                     {item.unitCost ? ` · ${formatMoney(item.unitCost)}` : ""}
                   </div>
                 </div>
-                {can(user, "MANAGEMENT") && selected.status === "DRAFT" ? (
+                {can(user, "quotations.update") &&
+                selected.status === "DRAFT" ? (
                   <ActionRow>
                     <SecondaryButton
                       icon={Pencil}
@@ -1595,7 +1611,7 @@ export function QuotationsPage({ user }: { user: User }) {
               </div>
             ))}
           </div>
-          {can(user, "MANAGEMENT") && selected.status === "DRAFT" ? (
+          {can(user, "quotations.update") && selected.status === "DRAFT" ? (
             <PrimaryButton
               icon={Plus}
               type="button"
@@ -1661,11 +1677,11 @@ export function ContractsPage({ user }: { user: User }) {
   const [amount, setAmount] = useState("1000.00");
   const [editingId, setEditingId] = useState<string | null>(null);
   useEffect(() => {
-    if (user.role !== "CLIENT")
-      api<any[]>("/quotations")
+    if (can(user, "quotations.read"))
+      loadLookup("/quotations")
         .then(setQuotations)
         .catch(() => undefined);
-  }, [user.role]);
+  }, [user.permissions]);
   async function act(path: string, body?: object) {
     try {
       await api(path, {
@@ -1727,7 +1743,7 @@ export function ContractsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "contracts.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -1802,59 +1818,71 @@ export function ContractsPage({ user }: { user: User }) {
               </div>
               <StatusBadge status={row.status} />
             </div>
-            {can(user, "MANAGEMENT") && row.status === "DRAFT" ? (
+            {can(
+              user,
+              "contracts.update",
+              "contracts.prepare",
+              "contracts.submit",
+            ) && row.status === "DRAFT" ? (
               <div className="grid gap-3 md:grid-cols-2">
-                <SecondaryButton
-                  icon={Pencil}
-                  type="button"
-                  onClick={() => startEdit(row)}
-                >
-                  {t("buttons.edit")}
-                </SecondaryButton>
-                <SecondaryButton
-                  icon={Pencil}
-                  type="button"
-                  onClick={async () => {
-                    if (
-                      !(await confirmKeys(
-                        confirm,
-                        t,
-                        "confirm.prepareContractTitle",
-                        "confirm.prepareContractBody",
-                        "buttons.prepare",
-                      ))
-                    )
-                      return;
-                    await act(`/contracts/${row.id}/prepare`, {
-                      scopeSummary,
-                      paymentSchedule,
-                    });
-                  }}
-                >
-                  {t("buttons.prepare")}
-                </SecondaryButton>
-                <SecondaryButton
-                  icon={Send}
-                  type="button"
-                  onClick={async () => {
-                    if (
-                      !(await confirmKeys(
-                        confirm,
-                        t,
-                        "confirm.submitContractTitle",
-                        "confirm.submitContractBody",
-                        "buttons.submit",
-                      ))
-                    )
-                      return;
-                    await act(`/contracts/${row.id}/submit`);
-                  }}
-                >
-                  {t("buttons.submit")}
-                </SecondaryButton>
+                {can(user, "contracts.update") ? (
+                  <SecondaryButton
+                    icon={Pencil}
+                    type="button"
+                    onClick={() => startEdit(row)}
+                  >
+                    {t("buttons.edit")}
+                  </SecondaryButton>
+                ) : null}
+                {can(user, "contracts.prepare") ? (
+                  <SecondaryButton
+                    icon={Pencil}
+                    type="button"
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.prepareContractTitle",
+                          "confirm.prepareContractBody",
+                          "buttons.prepare",
+                        ))
+                      )
+                        return;
+                      await act(`/contracts/${row.id}/prepare`, {
+                        scopeSummary,
+                        paymentSchedule,
+                      });
+                    }}
+                  >
+                    {t("buttons.prepare")}
+                  </SecondaryButton>
+                ) : null}
+                {can(user, "contracts.submit") ? (
+                  <SecondaryButton
+                    icon={Send}
+                    type="button"
+                    onClick={async () => {
+                      if (
+                        !(await confirmKeys(
+                          confirm,
+                          t,
+                          "confirm.submitContractTitle",
+                          "confirm.submitContractBody",
+                          "buttons.submit",
+                        ))
+                      )
+                        return;
+                      await act(`/contracts/${row.id}/submit`);
+                    }}
+                  >
+                    {t("buttons.submit")}
+                  </SecondaryButton>
+                ) : null}
               </div>
             ) : null}
-            {can(user, "MANAGEMENT") && row.status === "PENDING_APPROVAL" ? (
+            {can(user, "contracts.approve") &&
+            row.status === "PENDING_APPROVAL" ? (
               <SecondaryButton
                 icon={Check}
                 type="button"
@@ -1875,7 +1903,7 @@ export function ContractsPage({ user }: { user: User }) {
                 {t("buttons.approve")}
               </SecondaryButton>
             ) : null}
-            {can(user, "MANAGEMENT") && row.status === "APPROVED" ? (
+            {can(user, "contracts.sign") && row.status === "APPROVED" ? (
               <SecondaryButton
                 icon={Check}
                 type="button"
@@ -1896,7 +1924,7 @@ export function ContractsPage({ user }: { user: User }) {
                 {t("buttons.recordSign")}
               </SecondaryButton>
             ) : null}
-            {can(user, "FINANCE_ACCOUNTANT") &&
+            {can(user, "contracts.record_payment") &&
             [
               "CONTRACT_SIGNED",
               "AWAITING_INITIAL_PAYMENT",
@@ -1931,7 +1959,7 @@ export function ContractsPage({ user }: { user: User }) {
                 </SecondaryButton>
               </div>
             ) : null}
-            {can(user, "MANAGEMENT")
+            {can(user, "contracts.approve_payment")
               ? (row.payments ?? [])
                   .filter(
                     (payment: any) => payment.status === "PENDING_APPROVAL",
@@ -2011,11 +2039,11 @@ export function ProjectsPage({ user }: { user: User }) {
   const [editing, setEditing] = useState<any | null>(null);
   const [editName, setEditName] = useState("");
   useEffect(() => {
-    if (can(user, "MANAGEMENT"))
-      api<any[]>("/contracts")
+    if (can(user, "contracts.read"))
+      loadLookup("/contracts")
         .then(setContracts)
         .catch(() => undefined);
-  }, [user.role]);
+  }, [user.permissions]);
   async function create(event: FormEvent) {
     event.preventDefault();
     if (
@@ -2075,7 +2103,7 @@ export function ProjectsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "projects.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -2114,7 +2142,7 @@ export function ProjectsPage({ user }: { user: User }) {
           </PrimaryButton>
         </form>
       </FormModal>
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "projects.update") ? (
         <FormModal
           open={Boolean(editing)}
           title={t("buttons.edit")}
@@ -2160,7 +2188,7 @@ export function ProjectsPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              can(user, "MANAGEMENT") ? (
+              can(user, "projects.update") ? (
                 <SecondaryButton
                   icon={Pencil}
                   type="button"
@@ -2196,7 +2224,7 @@ export function WorkItemsPage({ user }: { user: User }) {
   const [editing, setEditing] = useState<any | null>(null);
   const [editTitle, setEditTitle] = useState("");
   useEffect(() => {
-    api<any[]>("/projects")
+    loadLookup("/projects/lookup")
       .then(setProjects)
       .catch(() => undefined);
   }, []);
@@ -2319,7 +2347,7 @@ export function WorkItemsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "work_items.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -2370,7 +2398,7 @@ export function WorkItemsPage({ user }: { user: User }) {
           </PrimaryButton>
         </form>
       </FormModal>
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "work_items.update") ? (
         <FormModal
           open={Boolean(editing)}
           title={t("buttons.edit")}
@@ -2421,7 +2449,7 @@ export function WorkItemsPage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (row) => (
               <ActionRow>
-                {can(user, "MANAGEMENT") ? (
+                {can(user, "work_items.update") ? (
                   <SecondaryButton
                     icon={Pencil}
                     type="button"
@@ -2430,7 +2458,7 @@ export function WorkItemsPage({ user }: { user: User }) {
                     {t("buttons.edit")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT") ? (
+                {can(user, "work_items.assign") ? (
                   <SecondaryButton
                     icon={UserPlus}
                     type="button"
@@ -2439,7 +2467,7 @@ export function WorkItemsPage({ user }: { user: User }) {
                     {t("buttons.assign")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT") && row.status === "APPROVED" ? (
+                {can(user, "work_items.update") && row.status === "APPROVED" ? (
                   <SecondaryButton
                     icon={Check}
                     type="button"
@@ -2448,8 +2476,7 @@ export function WorkItemsPage({ user }: { user: User }) {
                     {t("buttons.complete")}
                   </SecondaryButton>
                 ) : null}
-                {(can(user, "EXECUTION_TEAM_WORKER") ||
-                  can(user, "MANAGEMENT")) &&
+                {can(user, "work_items.change_status") &&
                 (row.status === "READY" ||
                   row.status === "REJECTED" ||
                   row.status === "REWORK_REQUIRED") ? (
@@ -2461,8 +2488,7 @@ export function WorkItemsPage({ user }: { user: User }) {
                     {t("buttons.start")}
                   </SecondaryButton>
                 ) : null}
-                {(can(user, "EXECUTION_TEAM_WORKER") ||
-                  can(user, "MANAGEMENT")) &&
+                {can(user, "work_items.change_status") &&
                 row.status === "IN_PROGRESS" ? (
                   <SecondaryButton
                     icon={ClipboardCheck}
@@ -2495,8 +2521,7 @@ export function WorkItemsPage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (row) =>
               row.status === "OPEN" &&
-              (can(user, "MANAGEMENT") ||
-                can(user, "EXECUTION_TEAM_WORKER")) ? (
+              can(user, "corrective_tasks.complete") ? (
                 <SecondaryButton
                   icon={Check}
                   type="button"
@@ -2544,7 +2569,7 @@ export function DailyReportsPage({ user }: { user: User }) {
   const [editing, setEditing] = useState<any | null>(null);
   const [editSummary, setEditSummary] = useState("");
   useEffect(() => {
-    api<any[]>("/projects")
+    loadLookup("/projects/lookup")
       .then(setProjects)
       .catch(() => undefined);
   }, []);
@@ -2613,7 +2638,7 @@ export function DailyReportsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "MANAGEMENT", "EXECUTION_TEAM_WORKER") ? (
+      {can(user, "daily_reports.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -2650,7 +2675,7 @@ export function DailyReportsPage({ user }: { user: User }) {
           </PrimaryButton>
         </form>
       </FormModal>
-      {can(user, "MANAGEMENT", "EXECUTION_TEAM_WORKER") ? (
+      {can(user, "daily_reports.update") ? (
         <FormModal
           open={Boolean(editing)}
           title={t("buttons.edit")}
@@ -2693,7 +2718,7 @@ export function DailyReportsPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              can(user, "MANAGEMENT", "EXECUTION_TEAM_WORKER") ? (
+              can(user, "daily_reports.update") ? (
                 <SecondaryButton
                   icon={Pencil}
                   type="button"
@@ -2755,7 +2780,7 @@ export function ProcurementPage({ user }: { user: User }) {
   const [editStockName, setEditStockName] = useState("");
   const [editStockUnit, setEditStockUnit] = useState("");
   useEffect(() => {
-    api<any[]>("/projects")
+    loadLookup("/projects/lookup")
       .then(setProjects)
       .catch(() => undefined);
   }, []);
@@ -2861,25 +2886,29 @@ export function ProcurementPage({ user }: { user: User }) {
       />
       <ErrorBanner message={purchases.error} />
       <div className="flex flex-wrap gap-2">
-        {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+        {can(user, "procurement.create") || can(user, "stock.create") ? (
           <>
-            <PrimaryButton
-              icon={Plus}
-              type="button"
-              onClick={() => setPurchaseOpen(true)}
-            >
-              {t("pages.createPurchase")}
-            </PrimaryButton>
-            <PrimaryButton
-              icon={Boxes}
-              type="button"
-              onClick={() => setStockOpen(true)}
-            >
-              {t("pages.createStockItem")}
-            </PrimaryButton>
+            {can(user, "procurement.create") ? (
+              <PrimaryButton
+                icon={Plus}
+                type="button"
+                onClick={() => setPurchaseOpen(true)}
+              >
+                {t("pages.createPurchase")}
+              </PrimaryButton>
+            ) : null}
+            {can(user, "stock.create") ? (
+              <PrimaryButton
+                icon={Boxes}
+                type="button"
+                onClick={() => setStockOpen(true)}
+              >
+                {t("pages.createStockItem")}
+              </PrimaryButton>
+            ) : null}
           </>
         ) : null}
-        {can(user, "QUALITY_PROCUREMENT_ENGINEER", "FINANCE_ACCOUNTANT") ? (
+        {can(user, "expenses.create") ? (
           <PrimaryButton
             icon={Wallet}
             type="button"
@@ -3012,7 +3041,7 @@ export function ProcurementPage({ user }: { user: User }) {
           </PrimaryButton>
         </div>
       </FormModal>
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+      {can(user, "procurement.update") ? (
         <FormModal
           open={Boolean(editingPurchase)}
           title={t("buttons.edit")}
@@ -3067,8 +3096,7 @@ export function ProcurementPage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (row) => (
               <ActionRow>
-                {can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
-                row.status === "DRAFT" ? (
+                {can(user, "procurement.update") && row.status === "DRAFT" ? (
                   <SecondaryButton
                     icon={Pencil}
                     type="button"
@@ -3080,8 +3108,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("buttons.edit")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
-                row.status === "DRAFT" ? (
+                {can(user, "procurement.submit") && row.status === "DRAFT" ? (
                   <SecondaryButton
                     icon={Send}
                     type="button"
@@ -3102,7 +3129,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("buttons.submit")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT", "FINANCE_ACCOUNTANT") &&
+                {can(user, "procurement.approve") &&
                 row.status === "PENDING_APPROVAL" ? (
                   <SecondaryButton
                     icon={Check}
@@ -3124,8 +3151,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("buttons.approve")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "FINANCE_ACCOUNTANT") &&
-                row.status === "APPROVED" ? (
+                {can(user, "procurement.pay") && row.status === "APPROVED" ? (
                   <SecondaryButton
                     icon={Wallet}
                     type="button"
@@ -3146,7 +3172,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("buttons.pay")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
+                {can(user, "procurement.receive") &&
                 (row.status === "ORDERED" ||
                   row.status === "PARTIALLY_RECEIVED") &&
                 (row.lines ?? []).some(
@@ -3164,7 +3190,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("buttons.receive")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
+                {can(user, "procurement.amend") &&
                 [
                   "APPROVED",
                   "ORDERED",
@@ -3183,7 +3209,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("pages.amendment")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT")
+                {can(user, "procurement.approve_amendment")
                   ? (row.amendments ?? [])
                       .filter((item: any) => item.status === "PENDING_APPROVAL")
                       .map((item: any) => (
@@ -3214,7 +3240,7 @@ export function ProcurementPage({ user }: { user: User }) {
           },
         ]}
       />
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER", "FINANCE_ACCOUNTANT") ? (
+      {can(user, "expenses.update") ? (
         <FormModal
           open={Boolean(editingExpense)}
           title={t("buttons.edit")}
@@ -3272,11 +3298,7 @@ export function ProcurementPage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (row) => (
               <ActionRow>
-                {can(
-                  user,
-                  "QUALITY_PROCUREMENT_ENGINEER",
-                  "FINANCE_ACCOUNTANT",
-                ) && row.status === "DRAFT" ? (
+                {can(user, "expenses.update") && row.status === "DRAFT" ? (
                   <SecondaryButton
                     icon={Pencil}
                     type="button"
@@ -3289,11 +3311,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("buttons.edit")}
                   </SecondaryButton>
                 ) : null}
-                {can(
-                  user,
-                  "QUALITY_PROCUREMENT_ENGINEER",
-                  "FINANCE_ACCOUNTANT",
-                ) && row.status === "DRAFT" ? (
+                {can(user, "expenses.submit") && row.status === "DRAFT" ? (
                   <SecondaryButton
                     icon={Send}
                     type="button"
@@ -3314,7 +3332,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("buttons.submit")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT", "FINANCE_ACCOUNTANT") &&
+                {can(user, "expenses.approve") &&
                 row.status === "PENDING_APPROVAL" ? (
                   <SecondaryButton
                     icon={Check}
@@ -3336,8 +3354,7 @@ export function ProcurementPage({ user }: { user: User }) {
                     {t("buttons.approve")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "FINANCE_ACCOUNTANT") &&
-                row.status === "APPROVED" ? (
+                {can(user, "expenses.pay") && row.status === "APPROVED" ? (
                   <SecondaryButton
                     icon={Wallet}
                     type="button"
@@ -3363,7 +3380,7 @@ export function ProcurementPage({ user }: { user: User }) {
           },
         ]}
       />
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+      {can(user, "stock.update") ? (
         <FormModal
           open={Boolean(editingStock)}
           title={t("buttons.edit")}
@@ -3410,63 +3427,69 @@ export function ProcurementPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+              can(user, "stock.update", "stock.move") ? (
                 <ActionRow>
-                  <SecondaryButton
-                    icon={Pencil}
-                    type="button"
-                    onClick={() => {
-                      setEditingStock(row);
-                      setEditStockName(row.name ?? "");
-                      setEditStockUnit(row.unit ?? "");
-                    }}
-                  >
-                    {t("buttons.edit")}
-                  </SecondaryButton>
-                  <SecondaryButton
-                    icon={Plus}
-                    type="button"
-                    onClick={async () => {
-                      if (
-                        !(await confirmKeys(
-                          confirm,
-                          t,
-                          "confirm.receiveStockTitle",
-                          "confirm.receiveStockBody",
-                          "buttons.receiveOne",
-                        ))
-                      )
-                        return;
-                      await run(`/stock/${row.id}/move`, {
-                        direction: "IN",
-                        quantity: "1",
-                      });
-                    }}
-                  >
-                    {t("buttons.receiveOne")}
-                  </SecondaryButton>
-                  <SecondaryButton
-                    icon={Package}
-                    type="button"
-                    onClick={async () => {
-                      if (
-                        !(await confirmKeys(
-                          confirm,
-                          t,
-                          "confirm.issueStockTitle",
-                          "confirm.issueStockBody",
-                          "buttons.issueOne",
-                        ))
-                      )
-                        return;
-                      await run(`/stock/${row.id}/move`, {
-                        direction: "OUT",
-                        quantity: "1",
-                      });
-                    }}
-                  >
-                    {t("buttons.issueOne")}
-                  </SecondaryButton>
+                  {can(user, "stock.update") ? (
+                    <SecondaryButton
+                      icon={Pencil}
+                      type="button"
+                      onClick={() => {
+                        setEditingStock(row);
+                        setEditStockName(row.name ?? "");
+                        setEditStockUnit(row.unit ?? "");
+                      }}
+                    >
+                      {t("buttons.edit")}
+                    </SecondaryButton>
+                  ) : null}
+                  {can(user, "stock.move") ? (
+                    <>
+                      <SecondaryButton
+                        icon={Plus}
+                        type="button"
+                        onClick={async () => {
+                          if (
+                            !(await confirmKeys(
+                              confirm,
+                              t,
+                              "confirm.receiveStockTitle",
+                              "confirm.receiveStockBody",
+                              "buttons.receiveOne",
+                            ))
+                          )
+                            return;
+                          await run(`/stock/${row.id}/move`, {
+                            direction: "IN",
+                            quantity: "1",
+                          });
+                        }}
+                      >
+                        {t("buttons.receiveOne")}
+                      </SecondaryButton>
+                      <SecondaryButton
+                        icon={Package}
+                        type="button"
+                        onClick={async () => {
+                          if (
+                            !(await confirmKeys(
+                              confirm,
+                              t,
+                              "confirm.issueStockTitle",
+                              "confirm.issueStockBody",
+                              "buttons.issueOne",
+                            ))
+                          )
+                            return;
+                          await run(`/stock/${row.id}/move`, {
+                            direction: "OUT",
+                            quantity: "1",
+                          });
+                        }}
+                      >
+                        {t("buttons.issueOne")}
+                      </SecondaryButton>
+                    </>
+                  ) : null}
                 </ActionRow>
               ) : (
                 "—"
@@ -3474,22 +3497,27 @@ export function ProcurementPage({ user }: { user: User }) {
           },
         ]}
       />
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+      {can(user, "material_usage.create") ||
+      can(user, "substitutions.create") ? (
         <div className="flex flex-wrap gap-2">
-          <PrimaryButton
-            icon={Plus}
-            type="button"
-            onClick={() => setUsageOpen(true)}
-          >
-            {t("pages.recordUsage")}
-          </PrimaryButton>
-          <PrimaryButton
-            icon={Plus}
-            type="button"
-            onClick={() => setSubOpen(true)}
-          >
-            {t("pages.requestSubstitution")}
-          </PrimaryButton>
+          {can(user, "material_usage.create") ? (
+            <PrimaryButton
+              icon={Plus}
+              type="button"
+              onClick={() => setUsageOpen(true)}
+            >
+              {t("pages.recordUsage")}
+            </PrimaryButton>
+          ) : null}
+          {can(user, "substitutions.create") ? (
+            <PrimaryButton
+              icon={Plus}
+              type="button"
+              onClick={() => setSubOpen(true)}
+            >
+              {t("pages.requestSubstitution")}
+            </PrimaryButton>
+          ) : null}
         </div>
       ) : null}
       <FormModal
@@ -3767,7 +3795,7 @@ export function ProcurementPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
+              can(user, "receipts.inspect") &&
               row.status === "PENDING_INSPECTION" ? (
                 <SecondaryButton
                   icon={Check}
@@ -3821,7 +3849,8 @@ export function ProcurementPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              can(user, "MANAGEMENT") && row.status === "PENDING_APPROVAL" ? (
+              can(user, "substitutions.decide") &&
+              row.status === "PENDING_APPROVAL" ? (
                 <ActionRow>
                   <SecondaryButton
                     icon={Check}
@@ -3867,11 +3896,11 @@ export function QualityPage({ user }: { user: User }) {
   const [editNotes, setEditNotes] = useState("");
   const [checklistFor, setChecklistFor] = useState<any | null>(null);
   useEffect(() => {
-    if (user.role !== "CLIENT")
-      api<any[]>("/work-items")
+    if (can(user, "work_items.lookup", "work_items.read"))
+      loadLookup("/work-items/lookup")
         .then(setWorkItems)
         .catch(() => undefined);
-  }, [user.role]);
+  }, [user.permissions]);
   const workTitle = (id: string) =>
     workItems.find((w) => w.id === id)?.title ?? shortId(id);
   async function create(event: FormEvent) {
@@ -3990,7 +4019,7 @@ export function QualityPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+      {can(user, "quality.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -4024,7 +4053,7 @@ export function QualityPage({ user }: { user: User }) {
           </PrimaryButton>
         </form>
       </FormModal>
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+      {can(user, "quality.checklist_update") ? (
         <FormModal
           open={Boolean(checklistFor)}
           title={t("pages.checklist")}
@@ -4066,7 +4095,7 @@ export function QualityPage({ user }: { user: User }) {
           </div>
         </FormModal>
       ) : null}
-      {can(user, "QUALITY_PROCUREMENT_ENGINEER") ? (
+      {can(user, "quality.update") ? (
         <FormModal
           open={Boolean(editing)}
           title={t("buttons.edit")}
@@ -4108,37 +4137,49 @@ export function QualityPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              can(user, "QUALITY_PROCUREMENT_ENGINEER") &&
-              row.status === "PENDING" ? (
+              can(
+                user,
+                "quality.update",
+                "quality.approve",
+                "quality.rework",
+              ) && row.status === "PENDING" ? (
                 <ActionRow>
-                  <SecondaryButton
-                    icon={Pencil}
-                    type="button"
-                    onClick={() => startEdit(row)}
-                  >
-                    {t("buttons.edit")}
-                  </SecondaryButton>
-                  <SecondaryButton
-                    icon={ClipboardCheck}
-                    type="button"
-                    onClick={() => setChecklistFor(row)}
-                  >
-                    {t("pages.checklist")}
-                  </SecondaryButton>
-                  <SecondaryButton
-                    icon={Check}
-                    type="button"
-                    onClick={() => decide(row.id, "PASSED")}
-                  >
-                    {t("buttons.pass")}
-                  </SecondaryButton>
-                  <DangerButton
-                    icon={X}
-                    type="button"
-                    onClick={() => decide(row.id, "FAILED")}
-                  >
-                    {t("buttons.fail")}
-                  </DangerButton>
+                  {can(user, "quality.update") ? (
+                    <SecondaryButton
+                      icon={Pencil}
+                      type="button"
+                      onClick={() => startEdit(row)}
+                    >
+                      {t("buttons.edit")}
+                    </SecondaryButton>
+                  ) : null}
+                  {can(user, "quality.checklist_update") ? (
+                    <SecondaryButton
+                      icon={ClipboardCheck}
+                      type="button"
+                      onClick={() => setChecklistFor(row)}
+                    >
+                      {t("pages.checklist")}
+                    </SecondaryButton>
+                  ) : null}
+                  {can(user, "quality.approve") ? (
+                    <SecondaryButton
+                      icon={Check}
+                      type="button"
+                      onClick={() => decide(row.id, "PASSED")}
+                    >
+                      {t("buttons.pass")}
+                    </SecondaryButton>
+                  ) : null}
+                  {can(user, "quality.rework") ? (
+                    <DangerButton
+                      icon={X}
+                      type="button"
+                      onClick={() => decide(row.id, "FAILED")}
+                    >
+                      {t("buttons.fail")}
+                    </DangerButton>
+                  ) : null}
                 </ActionRow>
               ) : (
                 "—"
@@ -4267,10 +4308,10 @@ export function FinancePage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "FINANCE_ACCOUNTANT") ? (
+      {can(user, "finance.create") ? (
         <p className="text-sm text-[#6b6560]">{t("pages.postedCannotEdit")}</p>
       ) : null}
-      {can(user, "FINANCE_ACCOUNTANT") ? (
+      {can(user, "finance.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -4326,7 +4367,7 @@ export function FinancePage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (row) => (
               <ActionRow>
-                {can(user, "FINANCE_ACCOUNTANT") && row.status === "DRAFT" ? (
+                {can(user, "finance.submit") && row.status === "DRAFT" ? (
                   <SecondaryButton
                     icon={Send}
                     type="button"
@@ -4335,7 +4376,7 @@ export function FinancePage({ user }: { user: User }) {
                     {t("buttons.submit")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT") &&
+                {can(user, "finance.approve") &&
                 row.status === "PENDING_APPROVAL" ? (
                   <SecondaryButton
                     icon={Check}
@@ -4345,7 +4386,7 @@ export function FinancePage({ user }: { user: User }) {
                     {t("buttons.approve")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "FINANCE_ACCOUNTANT") &&
+                {can(user, "finance.reverse") &&
                 row.status === "POSTED" &&
                 row.kind !== "REVERSAL" ? (
                   <SecondaryButton
@@ -4378,11 +4419,11 @@ export function ChangeOrdersPage({ user }: { user: User }) {
   const [editTitle, setEditTitle] = useState("");
   const [editAmount, setEditAmount] = useState("");
   useEffect(() => {
-    if (user.role !== "CLIENT")
-      api<any[]>("/contracts")
+    if (can(user, "contracts.read"))
+      loadLookup("/contracts")
         .then(setContracts)
         .catch(() => undefined);
-  }, [user.role]);
+  }, [user.permissions]);
   async function create(event: FormEvent) {
     event.preventDefault();
     if (
@@ -4454,7 +4495,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "change_orders.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -4492,7 +4533,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
           </PrimaryButton>
         </form>
       </FormModal>
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "change_orders.update") ? (
         <FormModal
           open={Boolean(editing)}
           title={t("buttons.edit")}
@@ -4544,7 +4585,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
             header: t("common.actions"),
             render: (row) => (
               <ActionRow>
-                {can(user, "MANAGEMENT") && row.status === "DRAFT" ? (
+                {can(user, "change_orders.update") && row.status === "DRAFT" ? (
                   <SecondaryButton
                     icon={Pencil}
                     type="button"
@@ -4553,7 +4594,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
                     {t("buttons.edit")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT") && row.status === "DRAFT" ? (
+                {can(user, "change_orders.send") && row.status === "DRAFT" ? (
                   <SecondaryButton
                     icon={Send}
                     type="button"
@@ -4574,7 +4615,7 @@ export function ChangeOrdersPage({ user }: { user: User }) {
                     {t("buttons.send")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT") &&
+                {can(user, "change_orders.approve") &&
                 row.status === "PENDING_APPROVAL" &&
                 !row.clientFacing ? (
                   <SecondaryButton
@@ -4597,7 +4638,8 @@ export function ChangeOrdersPage({ user }: { user: User }) {
                     {t("buttons.approve")}
                   </SecondaryButton>
                 ) : null}
-                {user.role === "CLIENT" && row.status === "PENDING_CLIENT" ? (
+                {can(user, "change_orders.client_respond") &&
+                row.status === "PENDING_CLIENT" ? (
                   <>
                     <SecondaryButton
                       icon={Check}
@@ -4670,18 +4712,14 @@ export function HandoverPage({ user }: { user: User }) {
   const [editing, setEditing] = useState<any | null>(null);
   const [editNotes, setEditNotes] = useState("");
   useEffect(() => {
-    if (user.role !== "CLIENT")
-      api<any[]>("/projects")
+    if (can(user, "projects.lookup", "projects.read"))
+      loadLookup("/projects/lookup")
         .then(setProjects)
         .catch(() => undefined);
-  }, [user.role]);
+  }, [user.permissions]);
   const projectName = (id: string) =>
     projects.find((p) => p.id === id)?.name ?? shortId(id);
-  const canEditHandover = can(
-    user,
-    "MANAGEMENT",
-    "QUALITY_PROCUREMENT_ENGINEER",
-  );
+  const canEditHandover = can(user, "handover.update");
   async function act(path: string, body?: object) {
     try {
       await api(path, {
@@ -4729,7 +4767,7 @@ export function HandoverPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      {can(user, "MANAGEMENT") ? (
+      {can(user, "handover.create") ? (
         <PrimaryButton
           icon={Plus}
           type="button"
@@ -4831,7 +4869,7 @@ export function HandoverPage({ user }: { user: User }) {
                     {t("buttons.edit")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT", "QUALITY_PROCUREMENT_ENGINEER") &&
+                {can(user, "handover.internal_pass") &&
                 row.status === "PENDING_INTERNAL_REVIEW" ? (
                   <SecondaryButton
                     icon={Check}
@@ -4853,7 +4891,7 @@ export function HandoverPage({ user }: { user: User }) {
                     {t("buttons.internalPass")}
                   </SecondaryButton>
                 ) : null}
-                {user.role === "CLIENT" &&
+                {can(user, "handover.client_decide") &&
                 row.status === "PENDING_CLIENT_ACCEPTANCE" ? (
                   <SecondaryButton
                     icon={Check}
@@ -4877,7 +4915,7 @@ export function HandoverPage({ user }: { user: User }) {
                     {t("buttons.accept")}
                   </SecondaryButton>
                 ) : null}
-                {can(user, "MANAGEMENT") && row.status === "ACCEPTED" ? (
+                {can(user, "handover.complete") && row.status === "ACCEPTED" ? (
                   <SecondaryButton
                     icon={Package}
                     type="button"
@@ -4904,7 +4942,7 @@ export function HandoverPage({ user }: { user: User }) {
           },
         ]}
       />
-      {can(user, "MANAGEMENT", "QUALITY_PROCUREMENT_ENGINEER") ? (
+      {can(user, "maintenance.create") ? (
         <FormModal
           open={Boolean(maintenanceFor)}
           title={t("pages.maintenance")}
@@ -4982,49 +5020,53 @@ export function HandoverPage({ user }: { user: User }) {
           {
             header: t("common.actions"),
             render: (row) =>
-              can(user, "MANAGEMENT", "QUALITY_PROCUREMENT_ENGINEER") ? (
+              can(user, "maintenance.create", "maintenance.complete") ? (
                 <ActionRow>
-                  <SecondaryButton
-                    icon={Plus}
-                    type="button"
-                    onClick={() => {
-                      setMaintenanceTitle("");
-                      setMaintenanceFor(row);
-                    }}
-                  >
-                    {t("pages.maintenance")}
-                  </SecondaryButton>
-                  {(row.maintenanceRecords ?? [])
-                    .filter((item: any) => item.status === "OPEN")
-                    .map((item: any) => (
-                      <SecondaryButton
-                        key={item.id}
-                        icon={Check}
-                        type="button"
-                        onClick={async () => {
-                          if (
-                            !(await confirmKeys(
-                              confirm,
-                              t,
-                              "confirm.completeMaintenanceTitle",
-                              "confirm.completeMaintenanceBody",
-                              "buttons.complete",
-                            ))
-                          )
-                            return;
-                          try {
-                            await api(`/maintenance/${item.id}/complete`, {
-                              method: "POST",
-                            });
-                            await reloadWarranties();
-                          } catch (err) {
-                            setError(tError(err, "common.actionFailed"));
-                          }
-                        }}
-                      >
-                        {t("buttons.complete")}
-                      </SecondaryButton>
-                    ))}
+                  {can(user, "maintenance.create") ? (
+                    <SecondaryButton
+                      icon={Plus}
+                      type="button"
+                      onClick={() => {
+                        setMaintenanceTitle("");
+                        setMaintenanceFor(row);
+                      }}
+                    >
+                      {t("pages.maintenance")}
+                    </SecondaryButton>
+                  ) : null}
+                  {can(user, "maintenance.complete")
+                    ? (row.maintenanceRecords ?? [])
+                        .filter((item: any) => item.status === "OPEN")
+                        .map((item: any) => (
+                          <SecondaryButton
+                            key={item.id}
+                            icon={Check}
+                            type="button"
+                            onClick={async () => {
+                              if (
+                                !(await confirmKeys(
+                                  confirm,
+                                  t,
+                                  "confirm.completeMaintenanceTitle",
+                                  "confirm.completeMaintenanceBody",
+                                  "buttons.complete",
+                                ))
+                              )
+                                return;
+                              try {
+                                await api(`/maintenance/${item.id}/complete`, {
+                                  method: "POST",
+                                });
+                                await reloadWarranties();
+                              } catch (err) {
+                                setError(tError(err, "common.actionFailed"));
+                              }
+                            }}
+                          >
+                            {t("buttons.complete")}
+                          </SecondaryButton>
+                        ))
+                    : null}
                 </ActionRow>
               ) : (
                 "—"
@@ -5049,7 +5091,7 @@ export function DocumentsPage({ user }: { user: User }) {
   const [editName, setEditName] = useState("");
   const [editVisibility, setEditVisibility] = useState("INTERNAL");
   useEffect(() => {
-    api<any[]>("/properties")
+    loadLookup("/properties/lookup")
       .then(setProperties)
       .catch(() => undefined);
   }, []);
@@ -5113,13 +5155,7 @@ export function DocumentsPage({ user }: { user: User }) {
       setError(tError(err, "common.saveFailed"));
     }
   }
-  const canEditDocs = can(
-    user,
-    "MANAGEMENT",
-    "INTERIOR_DESIGN_ENGINEER",
-    "QUALITY_PROCUREMENT_ENGINEER",
-    "FINANCE_ACCOUNTANT",
-  );
+  const canEditDocs = can(user, "documents.update");
   return (
     <div className="space-y-5">
       <PageHeader
@@ -5128,13 +5164,15 @@ export function DocumentsPage({ user }: { user: User }) {
         help={t("app.tagline")}
       />
       <ErrorBanner message={error} />
-      <PrimaryButton
-        icon={Upload}
-        type="button"
-        onClick={() => setUploadOpen(true)}
-      >
-        {t("pages.uploadFile")}
-      </PrimaryButton>
+      {can(user, "documents.create") ? (
+        <PrimaryButton
+          icon={Upload}
+          type="button"
+          onClick={() => setUploadOpen(true)}
+        >
+          {t("pages.uploadFile")}
+        </PrimaryButton>
+      ) : null}
       <FormModal
         open={uploadOpen}
         title={t("pages.uploadFile")}
@@ -5154,7 +5192,7 @@ export function DocumentsPage({ user }: { user: User }) {
             ))}
           </SelectField>
           <FileField label={t("pages.uploadFile")} onChange={setFile} />
-          {user.role !== "CLIENT" ? (
+          {can(user, "documents.update") ? (
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -5362,9 +5400,11 @@ export function SimpleListPage({
   const [editSalary, setEditSalary] = useState("");
   const [editRole, setEditRole] = useState<Role>("MANAGEMENT");
   const [editActive, setEditActive] = useState("true");
-  const canEditCustomers = kind === "customers" && can(user, "MANAGEMENT");
-  const canEditWorkforce = kind === "workforce" && can(user, "MANAGEMENT");
-  const canEditUsers = kind === "users" && user.role === "SUPER_ADMIN";
+  const canEditCustomers =
+    kind === "customers" && can(user, "customers.update");
+  const canEditWorkforce =
+    kind === "workforce" && can(user, "workforce.update");
+  const canEditUsers = kind === "users" && can(user, "users.update");
 
   function startEdit(row: any) {
     setEditing(row);
@@ -5470,11 +5510,13 @@ export function SimpleListPage({
                   value={editTrade}
                   onChange={setEditTrade}
                 />
-                <Field
-                  label={t("common.salary")}
-                  value={editSalary}
-                  onChange={setEditSalary}
-                />
+                {can(user, "workforce.salary.read") ? (
+                  <Field
+                    label={t("common.salary")}
+                    value={editSalary}
+                    onChange={setEditSalary}
+                  />
+                ) : null}
               </>
             ) : null}
             {kind === "users" ? (
@@ -5630,60 +5672,23 @@ export function SimpleListPage({
   );
 }
 
-const ROLE_PERMISSIONS = [
-  "leads.read",
-  "leads.write",
-  "customers.read",
-  "customers.write",
-  "properties.read",
-  "properties.write",
-  "inspections.read",
-  "inspections.write",
-  "designs.read",
-  "designs.write",
-  "quotations.read",
-  "quotations.write",
-  "contracts.read",
-  "contracts.write",
-  "change_orders.read",
-  "change_orders.write",
-  "projects.read",
-  "projects.write",
-  "work_items.read",
-  "work_items.write",
-  "daily_reports.read",
-  "daily_reports.write",
-  "workforce.read",
-  "workforce.write",
-  "procurement.read",
-  "procurement.write",
-  "quality.read",
-  "quality.write",
-  "finance.read",
-  "finance.write",
-  "handover.read",
-  "handover.write",
-  "documents.read",
-  "documents.write",
-  "notifications.read",
-  "reports.read",
-  "users.manage",
-  "roles.manage",
-  "portal.read",
-] as const;
-
-export function RolesPage() {
+export function RolesPage({ user }: { user: User }) {
   const { t, tRole } = useI18n();
   const confirm = useConfirm();
   const [roles, setRoles] = useState<any[] | null>(null);
+  const [catalog, setCatalog] = useState<PermissionMeta[]>([]);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState("MANAGEMENT");
   const [name, setName] = useState("");
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [copyFrom, setCopyFrom] = useState("EXECUTION_TEAM_WORKER");
   const reload = () =>
-    api<any[]>("/roles")
-      .then((rows) => {
+    Promise.all([api<any[]>("/roles"), api<PermissionMeta[]>("/roles/catalog")])
+      .then(([rows, meta]) => {
         setRoles(rows);
+        setCatalog(meta);
         const current = rows.find((row) => row.code === selected) ?? rows[0];
         if (current) {
           setSelected(current.code);
@@ -5730,7 +5735,50 @@ export function RolesPage() {
       setError(tError(err, "common.saveFailed"));
     }
   }
+  async function createRole(event: FormEvent) {
+    event.preventDefault();
+    try {
+      const created = await api<any>("/roles", {
+        method: "POST",
+        body: JSON.stringify({ name: newName, copyFromCode: copyFrom }),
+      });
+      setCreateOpen(false);
+      setNewName("");
+      if (created?.code) setSelected(created.code);
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.createFailed"));
+    }
+  }
+  async function deleteRole() {
+    if (
+      !(await confirmKeys(
+        confirm,
+        t,
+        "confirm.saveEditTitle",
+        "confirm.saveEditBody",
+        "buttons.delete",
+        true,
+      ))
+    )
+      return;
+    try {
+      await api(`/roles/${selected}`, { method: "DELETE" });
+      setSelected("MANAGEMENT");
+      await reload();
+    } catch (err) {
+      setError(tError(err, "common.actionFailed"));
+    }
+  }
+  const current = (roles ?? []).find((row) => row.code === selected);
   const locked = selected === "SUPER_ADMIN";
+  const grouped = catalog.reduce<Record<string, PermissionMeta[]>>(
+    (acc, row) => {
+      (acc[row.module] ??= []).push(row);
+      return acc;
+    },
+    {},
+  );
   return (
     <div className="space-y-5">
       <PageHeader
@@ -5740,6 +5788,42 @@ export function RolesPage() {
       />
       <ErrorBanner message={error} />
       {!roles ? <LoadingState /> : null}
+      {can(user, "roles.create") ? (
+        <PrimaryButton
+          icon={Plus}
+          type="button"
+          onClick={() => setCreateOpen(true)}
+        >
+          {t("pages.createRole")}
+        </PrimaryButton>
+      ) : null}
+      <FormModal
+        open={createOpen}
+        title={t("pages.createRole")}
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={createRole} className="grid gap-3">
+          <Field
+            label={t("common.name")}
+            value={newName}
+            onChange={setNewName}
+          />
+          <SelectField
+            label={t("pages.copyFromRole")}
+            value={copyFrom}
+            onChange={setCopyFrom}
+          >
+            {(roles ?? []).map((row) => (
+              <option key={row.code} value={row.code}>
+                {row.name || tRole(row.code)}
+              </option>
+            ))}
+          </SelectField>
+          <PrimaryButton icon={Save} type="submit">
+            {t("buttons.save")}
+          </PrimaryButton>
+        </form>
+      </FormModal>
       {roles ? (
         <form onSubmit={save} className="space-y-4">
           <SelectField
@@ -5753,30 +5837,70 @@ export function RolesPage() {
               </option>
             ))}
           </SelectField>
+          <p className="text-sm text-[#6b6560]">
+            {t("pages.assignedUsers", { n: current?.assignedUsers ?? 0 })}
+            {current?.isSystem ? ` · ${t("pages.systemRole")}` : ""}
+          </p>
           <Field label={t("common.name")} value={name} onChange={setName} />
-          <div className="grid gap-2 sm:grid-cols-2">
-            {ROLE_PERMISSIONS.map((code) => {
-              const keepManage =
-                selected === "MANAGEMENT" && code === "roles.manage";
-              return (
-                <label
-                  key={code}
-                  className="flex min-h-11 items-center gap-2 text-sm"
-                >
-                  <input
-                    type="checkbox"
-                    checked={permissions.includes(code)}
-                    disabled={locked || keepManage}
-                    onChange={() => toggle(code)}
-                  />
-                  {code}
-                </label>
-              );
-            })}
+          {Object.entries(grouped).map(([module, rows]) => (
+            <div key={module} className="space-y-2">
+              <h2 className="text-sm font-semibold capitalize">{module}</h2>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {rows.map((row) => {
+                  const keepManage =
+                    selected === "MANAGEMENT" &&
+                    (row.code === "roles.manage" ||
+                      row.code === "roles.assign_permissions");
+                  const cannotGrant =
+                    !can(user, "roles.create") &&
+                    !can(user, row.code) &&
+                    !permissions.includes(row.code);
+                  return (
+                    <label
+                      key={row.code}
+                      className="flex min-h-11 items-start gap-2 text-sm"
+                    >
+                      <input
+                        className="mt-1"
+                        type="checkbox"
+                        checked={permissions.includes(row.code)}
+                        disabled={locked || keepManage || cannotGrant}
+                        onChange={() => toggle(row.code)}
+                      />
+                      <span>
+                        <span className="font-medium">{row.code}</span>
+                        {row.sensitive ? ` · ${t("pages.sensitive")}` : ""}
+                        {row.lookup ? ` · ${t("pages.lookup")}` : ""}
+                        <span className="block text-xs text-[#6b6560]">
+                          {row.description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <PrimaryButton
+              icon={Save}
+              type="submit"
+              disabled={
+                locked || !can(user, "roles.update", "roles.assign_permissions")
+              }
+            >
+              {t("buttons.save")}
+            </PrimaryButton>
+            {can(user, "roles.delete") && current && !current.isSystem ? (
+              <SecondaryButton
+                icon={Trash2}
+                type="button"
+                onClick={() => void deleteRole()}
+              >
+                {t("buttons.delete")}
+              </SecondaryButton>
+            ) : null}
           </div>
-          <PrimaryButton icon={Save} type="submit" disabled={locked}>
-            {t("buttons.save")}
-          </PrimaryButton>
         </form>
       ) : null}
     </div>

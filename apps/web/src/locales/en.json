@@ -203,6 +203,8 @@
     "saveFailed": "Save failed",
     "actionFailed": "Action failed",
     "managementOnly": "Management only.",
+    "forbidden": "You do not have permission to open this page.",
+    "company": "Company",
     "email": "Email",
     "password": "Password",
     "fullName": "Full name",
@@ -352,7 +354,13 @@
     "read": "Read",
     "unread": "Unread",
     "roles": "Roles and permissions",
-    "rolesHelp": "Change the display name and permissions for each company role. Super Admin stays unrestricted."
+    "rolesHelp": "Change the display name and permissions for each company role. Super Admin stays locked.",
+    "createRole": "Create role",
+    "copyFromRole": "Copy permissions from",
+    "assignedUsers": "{n} assigned users",
+    "systemRole": "System role",
+    "sensitive": "Sensitive",
+    "lookup": "Lookup"
   },
   "counts": {
     "users": "Users",

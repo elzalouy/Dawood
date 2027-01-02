@@ -22,6 +22,28 @@ export class PropertiesService {
     });
   }
 
+  async lookup(actor: AuthUserDto) {
+    const rows = await this.prisma.property.findMany({
+      where: {
+        companyId: companyIdOf(actor),
+        ...(actor.role === 'CLIENT' ? { clientId: actor.clientId ?? '' } : {}),
+      },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        clientId: true,
+        customer: { select: { fullName: true } },
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      clientId: row.clientId,
+      clientName: row.customer.fullName,
+    }));
+  }
+
   async get(actor: AuthUserDto, id: string) {
     const property = await this.prisma.property.findFirst({
       where: { id, companyId: companyIdOf(actor) },

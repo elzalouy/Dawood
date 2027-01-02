@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequirePermissions } from '../../common/permissions.decorator';
 import { SalesService } from './sales.service';
 
 class CreateQuotationDto {
@@ -78,37 +78,37 @@ export class SalesController {
   constructor(private readonly sales: SalesService) {}
 
   @Get()
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  @RequirePermissions('quotations.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.sales.list(user);
   }
 
   @Post()
-  @Roles('MANAGEMENT')
+  @RequirePermissions('quotations.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateQuotationDto) {
     return this.sales.create(user, body);
   }
 
   @Get(':id')
-  @Roles('MANAGEMENT', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  @RequirePermissions('quotations.read')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.sales.get(user, id);
   }
 
   @Patch(':id')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('quotations.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateQuotationDto) {
     return this.sales.update(user, id, body);
   }
 
   @Post(':id/items')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('quotations.update')
   addItem(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: BoqItemDto) {
     return this.sales.addItem(user, id, body);
   }
 
   @Patch(':id/items/:itemId')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('quotations.update')
   updateItem(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -119,13 +119,13 @@ export class SalesController {
   }
 
   @Delete(':id/items/:itemId')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('quotations.update')
   deleteItem(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Param('itemId') itemId: string) {
     return this.sales.deleteItem(user, id, itemId);
   }
 
   @Post(':id/payment-terms')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('quotations.update')
   replacePaymentTerms(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -135,13 +135,13 @@ export class SalesController {
   }
 
   @Post(':id/send')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('quotations.send')
   send(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.sales.send(user, id);
   }
 
   @Post(':id/client-response')
-  @Roles('CLIENT')
+  @RequirePermissions('quotations.client_respond')
   respond(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: ClientQuotationDto) {
     return this.sales.clientRespond(user, id, body.decision);
   }

@@ -9,6 +9,8 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/shared-kernel/package.json packages/shared-kernel/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/shared-kernel packages/shared-kernel
+COPY packages/contracts packages/contracts
 COPY apps/web apps/web
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @dawood/web build

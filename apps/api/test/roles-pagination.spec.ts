@@ -3,7 +3,8 @@ import { Reflector } from "@nestjs/core";
 import { PrismaClient } from "@prisma/client";
 import { of, lastValueFrom } from "rxjs";
 import { ListPageInterceptor } from "../src/common/list-page.interceptor";
-import { RolesGuard } from "../src/common/roles.guard";
+import { AuthorizationGuard } from "../src/common/authorization.guard";
+import { PermissionResolverService } from "../src/modules/identity/application/permission-resolver.service";
 import { RolesService } from "../src/modules/identity/application/roles.service";
 import { DAWOOD_COMPANY_ID } from "../src/common/tenant";
 
@@ -16,15 +17,18 @@ const management = {
   role: "MANAGEMENT" as const,
   clientId: null,
   companyId: DAWOOD_COMPANY_ID,
+  isPlatformAdmin: false,
+  permissions: ["roles.manage"],
+  memberships: [],
 };
 
-function guardContext(path: string) {
+function guardContext(path: string, userId: string) {
   return {
     getHandler: () => ({}),
     getClass: () => ({}),
     switchToHttp: () => ({
       getRequest: () => ({
-        user: { role: "MANAGEMENT", companyId: DAWOOD_COMPANY_ID },
+        user: { id: userId, role: "MANAGEMENT", companyId: DAWOOD_COMPANY_ID },
         method: "GET",
         path,
       }),
@@ -122,11 +126,18 @@ describe("Roles, pagination, and search", () => {
       getAllAndOverride: jest
         .fn()
         .mockReturnValueOnce(false)
-        .mockReturnValueOnce(["MANAGEMENT"]),
+        .mockReturnValueOnce(false)
+        .mockReturnValueOnce(["leads.read"]),
     } as unknown as Reflector;
-    const guard = new RolesGuard(reflector, prisma as never);
+    const guard = new AuthorizationGuard(
+      reflector,
+      new PermissionResolverService(prisma as never),
+    );
+    const manager = await prisma.user.findUniqueOrThrow({
+      where: { email: "management@dawood.local" },
+    });
     await expect(
-      guard.canActivate(guardContext("/api/v1/leads")),
+      guard.canActivate(guardContext("/api/v1/leads", manager.id)),
     ).rejects.toThrow(ForbiddenException);
     await prisma.companyPermission.create({
       data: {

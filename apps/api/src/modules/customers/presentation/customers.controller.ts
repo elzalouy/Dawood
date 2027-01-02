@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch } from '@nestjs/common';
 import { IsEmail, IsOptional, IsString } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../../common/current-user.decorator';
-import { Roles } from '../../../common/roles.decorator';
+import { RequireAnyPermissions, RequirePermissions } from '../../../common/permissions.decorator';
 import { CustomersService } from '../application/customers.service';
 
 class UpdateCustomerDto {
@@ -27,20 +27,26 @@ class UpdateCustomerDto {
 export class CustomersController {
   constructor(private readonly customers: CustomersService) {}
 
+  @Get('lookup')
+  @RequireAnyPermissions('customers.lookup', 'customers.read')
+  lookup(@CurrentUser() user: AuthUserDto) {
+    return this.customers.lookupCustomers(user);
+  }
+
   @Get()
-  @Roles('MANAGEMENT', 'CLIENT', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('customers.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.customers.listCustomers(user);
   }
 
   @Get(':id')
-  @Roles('MANAGEMENT', 'CLIENT', 'FINANCE_ACCOUNTANT')
+  @RequirePermissions('customers.read')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.customers.getCustomer(user, id);
   }
 
   @Patch(':id')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('customers.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateCustomerDto) {
     return this.customers.updateCustomer(user, id, body);
   }

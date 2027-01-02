@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsIn, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequireAnyPermissions, RequirePermissions } from '../../common/permissions.decorator';
 import { QualityService } from './quality.service';
 
 class CreateQualityDto {
@@ -58,25 +58,25 @@ export class QualityController {
   constructor(private readonly quality: QualityService) {}
 
   @Get()
-  @Roles('MANAGEMENT', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
+  @RequirePermissions('quality.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.quality.list(user);
   }
 
   @Post()
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('quality.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateQualityDto) {
     return this.quality.create(user, body);
   }
 
   @Patch(':id')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('quality.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateQualityDto) {
     return this.quality.update(user, id, body);
   }
 
   @Post(':id/checklist')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('quality.checklist_update')
   updateChecklist(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -86,7 +86,7 @@ export class QualityController {
   }
 
   @Post(':id/decide')
-  @Roles('QUALITY_PROCUREMENT_ENGINEER')
+  @RequireAnyPermissions('quality.approve', 'quality.rework')
   decide(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: DecideQualityDto) {
     return this.quality.decide(user, id, body);
   }

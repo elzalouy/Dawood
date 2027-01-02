@@ -13,7 +13,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequirePermissions } from '../../common/permissions.decorator';
 import { DocumentsService } from './documents.service';
 
 class UploadMetaDto {
@@ -47,26 +47,13 @@ export class DocumentsController {
   constructor(private readonly documents: DocumentsService) {}
 
   @Get()
-  @Roles(
-    'SUPER_ADMIN',
-    'MANAGEMENT',
-    'INTERIOR_DESIGN_ENGINEER',
-    'QUALITY_PROCUREMENT_ENGINEER',
-    'FINANCE_ACCOUNTANT',
-    'CLIENT',
-  )
+  @RequirePermissions('documents.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.documents.list(user);
   }
 
   @Post()
-  @Roles(
-    'MANAGEMENT',
-    'INTERIOR_DESIGN_ENGINEER',
-    'QUALITY_PROCUREMENT_ENGINEER',
-    'FINANCE_ACCOUNTANT',
-    'CLIENT',
-  )
+  @RequirePermissions('documents.create')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
   upload(
     @CurrentUser() user: AuthUserDto,
@@ -77,25 +64,13 @@ export class DocumentsController {
   }
 
   @Patch(':id')
-  @Roles(
-    'MANAGEMENT',
-    'INTERIOR_DESIGN_ENGINEER',
-    'QUALITY_PROCUREMENT_ENGINEER',
-    'FINANCE_ACCOUNTANT',
-  )
+  @RequirePermissions('documents.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateDocumentDto) {
     return this.documents.update(user, id, body);
   }
 
   @Get(':id/download')
-  @Roles(
-    'SUPER_ADMIN',
-    'MANAGEMENT',
-    'INTERIOR_DESIGN_ENGINEER',
-    'QUALITY_PROCUREMENT_ENGINEER',
-    'FINANCE_ACCOUNTANT',
-    'CLIENT',
-  )
+  @RequirePermissions('documents.read')
   async download(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     const { doc, stream } = await this.documents.download(user, id);
     const safeName = doc.fileName.replace(/["\r\n]/g, '_');

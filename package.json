@@ -21,7 +21,8 @@
     "dev:api": "pnpm --filter @dawood/api dev",
     "dev:web": "pnpm --filter @dawood/web dev",
     "build": "pnpm --filter @dawood/shared-kernel build && pnpm --filter @dawood/contracts build && pnpm --filter @dawood/api build && pnpm --filter @dawood/web build",
-    "test:api": "pnpm --filter @dawood/api test"
+    "test:api": "pnpm --filter @dawood/api test",
+    "test:web": "pnpm --filter @dawood/web test"
   },
   "devDependencies": {
     "@prisma/client": "6.19.3",

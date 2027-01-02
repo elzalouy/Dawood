@@ -23,12 +23,20 @@ export class WorkforceService {
         userId: worker.userId,
         assignments: worker.assignments.map((row) => ({ projectId: row.projectId, assignedAt: row.assignedAt })),
       };
-      if (actor.role === 'EXECUTION_TEAM_WORKER') return base;
+      if (!actor.permissions?.includes('workforce.salary.read')) return base;
       return {
         ...base,
         salaryAmount: worker.salaryAmount ? worker.salaryAmount.toFixed(4) : null,
         salaryCurrency: worker.salaryCurrency,
       };
+    });
+  }
+
+  async lookup(actor: AuthUserDto) {
+    return this.prisma.worker.findMany({
+      where: { companyId: companyIdOf(actor) },
+      orderBy: { fullName: 'asc' },
+      select: { id: true, fullName: true, trade: true },
     });
   }
 

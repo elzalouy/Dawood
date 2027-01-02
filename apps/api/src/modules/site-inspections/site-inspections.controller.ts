@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequirePermissions } from '../../common/permissions.decorator';
 import { SiteInspectionsService } from './site-inspections.service';
 
 class CreateInspectionDto {
@@ -38,19 +38,19 @@ export class SiteInspectionsController {
   constructor(private readonly inspections: SiteInspectionsService) {}
 
   @Get()
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER', 'CLIENT')
+  @RequirePermissions('inspections.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.inspections.list(user);
   }
 
   @Post()
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('inspections.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateInspectionDto) {
     return this.inspections.create(user, body);
   }
 
   @Patch(':id')
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('inspections.update')
   update(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -60,7 +60,7 @@ export class SiteInspectionsController {
   }
 
   @Post(':id/complete')
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('inspections.complete')
   complete(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,
@@ -70,7 +70,7 @@ export class SiteInspectionsController {
   }
 
   @Post(':id/cancel')
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER')
+  @RequirePermissions('inspections.cancel')
   cancel(
     @CurrentUser() user: AuthUserDto,
     @Param('id') id: string,

@@ -122,7 +122,10 @@ export class CustomersService {
     if (status === "SITE_VISIT_SCHEDULED" && !lead.siteAddress) {
       const property = lead.customerId
         ? await this.prisma.property.findFirst({
-            where: { customerId: lead.customerId, companyId: companyIdOf(actor) },
+            where: {
+              customerId: lead.customerId,
+              companyId: companyIdOf(actor),
+            },
           })
         : null;
       if (!property) {
@@ -214,6 +217,21 @@ export class CustomersService {
         detail: { customerId: customer.id },
       });
       return { lead: updated, customer };
+    });
+  }
+
+  lookupCustomers(actor: AuthUserDto) {
+    const companyId = companyIdOf(actor);
+    if (actor.role === "CLIENT") {
+      return this.prisma.customer.findMany({
+        where: { id: actor.clientId ?? "", companyId },
+        select: { id: true, fullName: true },
+      });
+    }
+    return this.prisma.customer.findMany({
+      where: { companyId },
+      orderBy: { fullName: "asc" },
+      select: { id: true, fullName: true },
     });
   }
 

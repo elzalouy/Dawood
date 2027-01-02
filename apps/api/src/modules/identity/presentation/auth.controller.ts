@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsString, IsUUID, MinLength } from 'class-validator';
 import { CurrentUser } from '../../../common/current-user.decorator';
 import { Public } from '../../../common/public.decorator';
-import { Roles } from '../../../common/roles.decorator';
-import { AuthUserDto, ROLES } from '@dawood/contracts';
+import { Authenticated } from '../../../common/authenticated.decorator';
+import { AuthUserDto } from '@dawood/contracts';
 import { AuthService } from '../application/auth.service';
 
 class LoginDto {
@@ -13,6 +13,11 @@ class LoginDto {
   @IsString()
   @MinLength(8)
   password!: string;
+}
+
+class SwitchCompanyDto {
+  @IsUUID()
+  companyId!: string;
 }
 
 @Controller('auth')
@@ -26,8 +31,14 @@ export class AuthController {
   }
 
   @Get('me')
-  @Roles(...ROLES)
+  @Authenticated()
   me(@CurrentUser() user: AuthUserDto) {
-    return user;
+    return { ...user, activeCompanyId: user.companyId };
+  }
+
+  @Post('switch-company')
+  @Authenticated()
+  switchCompany(@CurrentUser() user: AuthUserDto, @Body() body: SwitchCompanyDto) {
+    return this.auth.switchCompany(user, body.companyId);
   }
 }

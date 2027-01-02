@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequirePermissions } from '../../common/permissions.decorator';
 import { FinanceService } from './finance.service';
 
 class PostTxnDto {
@@ -34,37 +34,37 @@ export class FinanceController {
   constructor(private readonly finance: FinanceService) {}
 
   @Get()
-  @Roles('FINANCE_ACCOUNTANT', 'MANAGEMENT', 'CLIENT')
+  @RequirePermissions('finance.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.finance.list(user);
   }
 
   @Post()
-  @Roles('FINANCE_ACCOUNTANT')
+  @RequirePermissions('finance.create')
   post(@CurrentUser() user: AuthUserDto, @Body() body: PostTxnDto) {
     return this.finance.post(user, body);
   }
 
   @Post(':id/submit')
-  @Roles('FINANCE_ACCOUNTANT')
+  @RequirePermissions('finance.submit')
   submit(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.finance.submit(user, id);
   }
 
   @Post(':id/approve')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('finance.approve')
   approve(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.finance.approve(user, id);
   }
 
   @Post(':id/reverse')
-  @Roles('FINANCE_ACCOUNTANT')
+  @RequirePermissions('finance.reverse')
   reverse(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.finance.reverse(user, id);
   }
 
   @Patch(':id')
-  @Roles('FINANCE_ACCOUNTANT', 'MANAGEMENT', 'SUPER_ADMIN')
+  @RequirePermissions('finance.update')
   editPosted() {
     return this.finance.editPosted();
   }

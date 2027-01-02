@@ -29,6 +29,14 @@ const purchaseInclude = {
 export class ProcurementService {
   constructor(private readonly prisma: PrismaService) {}
 
+  lookupSuppliers(actor: AuthUserDto) {
+    return this.prisma.supplier.findMany({
+      where: { companyId: companyIdOf(actor) },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    });
+  }
+
   async list(actor: AuthUserDto) {
     const companyId = companyIdOf(actor);
     const rows = await this.prisma.purchaseRecord.findMany({

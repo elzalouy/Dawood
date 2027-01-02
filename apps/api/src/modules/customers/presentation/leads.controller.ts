@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsEmail, IsIn, IsOptional, IsString } from 'class-validator';
 import { AuthUserDto, LEAD_STATUSES, LeadStatus } from '@dawood/contracts';
 import { CurrentUser } from '../../../common/current-user.decorator';
-import { Roles } from '../../../common/roles.decorator';
+import { RequirePermissions } from '../../../common/permissions.decorator';
 import { CustomersService } from '../application/customers.service';
 
 class CreateLeadDto {
@@ -61,37 +61,37 @@ export class LeadsController {
   constructor(private readonly customers: CustomersService) {}
 
   @Get()
-  @Roles('MANAGEMENT')
+  @RequirePermissions('leads.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.customers.listLeads(user);
   }
 
   @Post()
-  @Roles('MANAGEMENT')
+  @RequirePermissions('leads.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreateLeadDto) {
     return this.customers.createLead(user, body);
   }
 
   @Get(':id')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('leads.read')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.customers.getLead(user, id);
   }
 
   @Patch(':id')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('leads.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdateLeadDto) {
     return this.customers.updateLead(user, id, body);
   }
 
   @Patch(':id/status')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('leads.change_status')
   status(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: LeadStatusDto) {
     return this.customers.changeLeadStatus(user, id, body.status, body.reason);
   }
 
   @Post(':id/convert')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('leads.convert')
   convert(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.customers.convertLead(user, id);
   }

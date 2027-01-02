@@ -1,5 +1,5 @@
 import { PrismaClient, Role } from '@prisma/client';
-import { DEFAULT_ROLE_PERMISSIONS } from '@dawood/contracts';
+import { DEFAULT_ROLE_PERMISSIONS, expandRoleGrants } from '@dawood/contracts';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -56,7 +56,7 @@ async function main() {
       update: { name: role.name, isSystem: true },
       create: { companyId: DAWOOD_COMPANY_ID, code: role.code, name: role.name, isSystem: true },
     });
-    const defaults = DEFAULT_ROLE_PERMISSIONS[role.code] ?? [];
+    const defaults = expandRoleGrants(role.code, DEFAULT_ROLE_PERMISSIONS[role.code] ?? []);
     for (const permission of defaults) {
       await prisma.companyPermission.upsert({
         where: { roleId_code: { roleId: savedRole.id, code: permission } },
@@ -64,6 +64,9 @@ async function main() {
         create: { companyId: DAWOOD_COMPANY_ID, roleId: savedRole.id, code: permission },
       });
     }
+    await prisma.companyPermission.deleteMany({
+      where: { roleId: savedRole.id, code: { notIn: defaults } },
+    });
   }
   await prisma.companyApprovalPolicy.upsert({
     where: { companyId_action: { companyId: DAWOOD_COMPANY_ID, action: 'PROCUREMENT_APPROVE' } },
@@ -147,13 +150,32 @@ async function main() {
         clientId,
         isActive: true,
         companyId: DAWOOD_COMPANY_ID,
+        isPlatformAdmin: user.role === 'SUPER_ADMIN',
       },
-      create: { ...user, passwordHash, clientId, companyId: DAWOOD_COMPANY_ID },
+      create: {
+        ...user,
+        passwordHash,
+        clientId,
+        companyId: DAWOOD_COMPANY_ID,
+        isPlatformAdmin: user.role === 'SUPER_ADMIN',
+      },
     });
-    await prisma.companyMembership.upsert({
+    const membership = await prisma.companyMembership.upsert({
       where: { companyId_userId: { companyId: DAWOOD_COMPANY_ID, userId: saved.id } },
       update: { role: user.role, isActive: true },
       create: { companyId: DAWOOD_COMPANY_ID, userId: saved.id, role: user.role, isActive: true },
+    });
+    const companyRole = await prisma.companyRole.findFirstOrThrow({
+      where: { companyId: DAWOOD_COMPANY_ID, code: user.role },
+    });
+    await prisma.companyMembershipRole.upsert({
+      where: { membershipId_roleId: { membershipId: membership.id, roleId: companyRole.id } },
+      update: {},
+      create: {
+        companyId: DAWOOD_COMPANY_ID,
+        membershipId: membership.id,
+        roleId: companyRole.id,
+      },
     });
   }
 

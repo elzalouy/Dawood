@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   NavLink,
   Navigate,
@@ -8,15 +8,12 @@ import {
 } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import {
-  Boxes,
   Building2,
   ClipboardCheck,
   ClipboardList,
-  Bell,
   FileText,
   FolderKanban,
   Hammer,
-  HardHat,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -32,6 +29,14 @@ import {
   X,
 } from "lucide-react";
 import { api, getToken, setToken } from "./api";
+import {
+  COUNT_PAGE,
+  can,
+  isClientUser,
+  navFor,
+  pageForPath,
+  type WebUser,
+} from "./auth";
 import ClientPortal from "./client/ClientPortal";
 import { confirmKeys, useConfirm } from "./dialogs";
 import { LanguageSwitcher } from "./LanguageSwitcher";
@@ -64,23 +69,6 @@ import {
   PrimaryButton,
 } from "./staff-ui";
 
-type Role =
-  | "SUPER_ADMIN"
-  | "MANAGEMENT"
-  | "INTERIOR_DESIGN_ENGINEER"
-  | "QUALITY_PROCUREMENT_ENGINEER"
-  | "EXECUTION_TEAM_WORKER"
-  | "FINANCE_ACCOUNTANT"
-  | "CLIENT";
-
-type AuthUserDto = {
-  id: string;
-  email: string;
-  fullName: string;
-  role: Role;
-  clientId: string | null;
-};
-
 type Money = { amount: string; currency: string };
 
 type Dashboard = {
@@ -90,8 +78,6 @@ type Dashboard = {
   money?: Record<string, Money>;
   delays?: Record<string, number>;
 };
-
-type NavItem = { to: string; key: string; icon: LucideIcon };
 
 const COUNT_META: Record<string, { icon: LucideIcon; to?: string }> = {
   users: { icon: ShieldCheck, to: "/users" },
@@ -121,7 +107,7 @@ const COUNT_META: Record<string, { icon: LucideIcon; to?: string }> = {
 export default function App() {
   const { t } = useI18n();
   const confirm = useConfirm();
-  const [user, setUser] = useState<AuthUserDto | null>(null);
+  const [user, setUser] = useState<WebUser | null>(null);
   const [ready, setReady] = useState(false);
 
   async function logout() {
@@ -147,7 +133,7 @@ export default function App() {
       setReady(true);
       return;
     }
-    api<AuthUserDto>("/auth/me")
+    api<WebUser>("/auth/me")
       .then(setUser)
       .catch(() => setToken(null))
       .finally(() => setReady(true));
@@ -171,10 +157,14 @@ export default function App() {
         path="/*"
         element={
           user ? (
-            user.role === "CLIENT" ? (
+            isClientUser(user) ? (
               <ClientPortal user={user} onLogout={() => void logout()} />
             ) : (
-              <Shell user={user} onLogout={() => void logout()} />
+              <Shell
+                user={user}
+                onLogout={() => void logout()}
+                onUser={setUser}
+              />
             )
           ) : (
             <Navigate to="/login" />
@@ -185,7 +175,7 @@ export default function App() {
   );
 }
 
-function LoginPage({ onLogin }: { onLogin: (user: AuthUserDto) => void }) {
+function LoginPage({ onLogin }: { onLogin: (user: WebUser) => void }) {
   const { t } = useI18n();
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -208,7 +198,7 @@ function LoginPage({ onLogin }: { onLogin: (user: AuthUserDto) => void }) {
       return;
     }
     try {
-      const result = await api<{ accessToken: string; user: AuthUserDto }>(
+      const result = await api<{ accessToken: string; user: WebUser }>(
         "/auth/login",
         {
           method: "POST",
@@ -266,16 +256,46 @@ function LoginPage({ onLogin }: { onLogin: (user: AuthUserDto) => void }) {
   );
 }
 
+function Guard({
+  user,
+  path,
+  children,
+}: {
+  user: WebUser;
+  path: string;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const page = pageForPath(path);
+  if (page && !can(user, page.permission)) {
+    return <p className="text-sm text-[#6b6560]">{t("common.forbidden")}</p>;
+  }
+  return <>{children}</>;
+}
+
 function Shell({
   user,
   onLogout,
+  onUser,
 }: {
-  user: AuthUserDto;
+  user: WebUser;
   onLogout: () => void;
+  onUser: (user: WebUser) => void;
 }) {
   const { t, tNav, tRole } = useI18n();
-  const links = useMemo(() => navFor(user.role), [user.role]);
+  const links = useMemo(() => navFor(user), [user]);
   const [open, setOpen] = useState(false);
+  const memberships = user.memberships ?? [];
+
+  async function switchCompany(companyId: string) {
+    if (companyId === user.companyId) return;
+    const result = await api<{ accessToken: string; user: WebUser }>(
+      "/auth/switch-company",
+      { method: "POST", body: JSON.stringify({ companyId }) },
+    );
+    setToken(result.accessToken);
+    onUser(result.user);
+  }
 
   const nav = (
     <>
@@ -287,6 +307,22 @@ function Shell({
         <div className="mt-1 truncate text-xs text-[#a8a29e]">
           {user.fullName}
         </div>
+        {memberships.length > 1 ? (
+          <label className="mt-3 block text-xs text-[#c4b49a]">
+            {t("common.company")}
+            <select
+              className="mt-1 w-full rounded-lg border border-[#3f3a36] bg-[#24211e] px-2 py-2 text-sm text-[#f6f1e8]"
+              value={user.companyId}
+              onChange={(event) => void switchCompany(event.target.value)}
+            >
+              {memberships.map((row) => (
+                <option key={row.companyId} value={row.companyId}>
+                  {row.companyName}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto">
         {links.map((link) => {
@@ -375,152 +411,174 @@ function Shell({
       </aside>
       <main className="min-w-0 overflow-x-hidden p-4 sm:p-6 lg:p-8">
         <Routes>
+          <Route path="/" element={<DashboardPage user={user} />} />
           <Route
-            path="/"
+            path="/leads"
             element={
-              <DashboardPage
-                user={user}
-                allowed={links.map((link) => link.to)}
-              />
+              <Guard user={user} path="/leads">
+                <LeadsPage user={user} />
+              </Guard>
             }
           />
-          <Route path="/leads" element={<LeadsPage user={user} />} />
           <Route
             path="/customers"
-            element={<SimpleListPage kind="customers" user={user} />}
+            element={
+              <Guard user={user} path="/customers">
+                <SimpleListPage kind="customers" user={user} />
+              </Guard>
+            }
           />
-          <Route path="/properties" element={<PropertiesPage user={user} />} />
+          <Route
+            path="/properties"
+            element={
+              <Guard user={user} path="/properties">
+                <PropertiesPage user={user} />
+              </Guard>
+            }
+          />
           <Route
             path="/inspections"
-            element={<InspectionsPage user={user} />}
+            element={
+              <Guard user={user} path="/inspections">
+                <InspectionsPage user={user} />
+              </Guard>
+            }
           />
-          <Route path="/designs" element={<DesignsPage user={user} />} />
-          <Route path="/quotations" element={<QuotationsPage user={user} />} />
-          <Route path="/contracts" element={<ContractsPage user={user} />} />
-          <Route path="/projects" element={<ProjectsPage user={user} />} />
-          <Route path="/work-items" element={<WorkItemsPage user={user} />} />
+          <Route
+            path="/designs"
+            element={
+              <Guard user={user} path="/designs">
+                <DesignsPage user={user} />
+              </Guard>
+            }
+          />
+          <Route
+            path="/quotations"
+            element={
+              <Guard user={user} path="/quotations">
+                <QuotationsPage user={user} />
+              </Guard>
+            }
+          />
+          <Route
+            path="/contracts"
+            element={
+              <Guard user={user} path="/contracts">
+                <ContractsPage user={user} />
+              </Guard>
+            }
+          />
+          <Route
+            path="/projects"
+            element={
+              <Guard user={user} path="/projects">
+                <ProjectsPage user={user} />
+              </Guard>
+            }
+          />
+          <Route
+            path="/work-items"
+            element={
+              <Guard user={user} path="/work-items">
+                <WorkItemsPage user={user} />
+              </Guard>
+            }
+          />
           <Route
             path="/daily-reports"
-            element={<DailyReportsPage user={user} />}
+            element={
+              <Guard user={user} path="/daily-reports">
+                <DailyReportsPage user={user} />
+              </Guard>
+            }
           />
           <Route
             path="/workforce"
-            element={<SimpleListPage kind="workforce" user={user} />}
+            element={
+              <Guard user={user} path="/workforce">
+                <SimpleListPage kind="workforce" user={user} />
+              </Guard>
+            }
           />
           <Route
             path="/procurement"
-            element={<ProcurementPage user={user} />}
+            element={
+              <Guard user={user} path="/procurement">
+                <ProcurementPage user={user} />
+              </Guard>
+            }
           />
-          <Route path="/quality" element={<QualityPage user={user} />} />
-          <Route path="/finance" element={<FinancePage user={user} />} />
+          <Route
+            path="/quality"
+            element={
+              <Guard user={user} path="/quality">
+                <QualityPage user={user} />
+              </Guard>
+            }
+          />
+          <Route
+            path="/finance"
+            element={
+              <Guard user={user} path="/finance">
+                <FinancePage user={user} />
+              </Guard>
+            }
+          />
           <Route
             path="/change-orders"
-            element={<ChangeOrdersPage user={user} />}
+            element={
+              <Guard user={user} path="/change-orders">
+                <ChangeOrdersPage user={user} />
+              </Guard>
+            }
           />
-          <Route path="/handover" element={<HandoverPage user={user} />} />
-          <Route path="/documents" element={<DocumentsPage user={user} />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/users" element={<SimpleListPage kind="users" user={user} />} />
-          <Route path="/roles" element={<RolesPage />} />
+          <Route
+            path="/handover"
+            element={
+              <Guard user={user} path="/handover">
+                <HandoverPage user={user} />
+              </Guard>
+            }
+          />
+          <Route
+            path="/documents"
+            element={
+              <Guard user={user} path="/documents">
+                <DocumentsPage user={user} />
+              </Guard>
+            }
+          />
+          <Route
+            path="/notifications"
+            element={
+              <Guard user={user} path="/notifications">
+                <NotificationsPage />
+              </Guard>
+            }
+          />
+          <Route
+            path="/users"
+            element={
+              <Guard user={user} path="/users">
+                <SimpleListPage kind="users" user={user} />
+              </Guard>
+            }
+          />
+          <Route
+            path="/roles"
+            element={
+              <Guard user={user} path="/roles">
+                <RolesPage user={user} />
+              </Guard>
+            }
+          />
         </Routes>
       </main>
     </div>
   );
 }
 
-function navFor(role: Role): NavItem[] {
-  const links: NavItem[] = [
-    { to: "/", key: "dashboard", icon: LayoutDashboard },
-    { to: "/notifications", key: "notifications", icon: Bell },
-  ];
-  if (role === "SUPER_ADMIN") {
-    links.push(
-      { to: "/users", key: "users", icon: ShieldCheck },
-      { to: "/roles", key: "roles", icon: ShieldCheck },
-      { to: "/leads", key: "leads", icon: ClipboardList },
-      { to: "/customers", key: "customers", icon: Users },
-      { to: "/properties", key: "properties", icon: Building2 },
-      { to: "/inspections", key: "inspections", icon: Ruler },
-      { to: "/designs", key: "designs", icon: Palette },
-      { to: "/quotations", key: "quotations", icon: Receipt },
-      { to: "/contracts", key: "contracts", icon: ScrollText },
-      { to: "/projects", key: "projects", icon: FolderKanban },
-      { to: "/work-items", key: "workItems", icon: Hammer },
-      { to: "/daily-reports", key: "dailyReports", icon: FileText },
-      { to: "/workforce", key: "workforce", icon: HardHat },
-      { to: "/procurement", key: "procurement", icon: ShoppingCart },
-      { to: "/quality", key: "quality", icon: ClipboardCheck },
-      { to: "/finance", key: "finance", icon: Wallet },
-      { to: "/change-orders", key: "changeOrders", icon: Boxes },
-      { to: "/handover", key: "handover", icon: Package },
-      { to: "/documents", key: "documents", icon: FileText },
-    );
-  }
-  if (role === "MANAGEMENT") {
-    links.push(
-      { to: "/roles", key: "roles", icon: ShieldCheck },
-      { to: "/leads", key: "leads", icon: ClipboardList },
-      { to: "/customers", key: "customers", icon: Users },
-      { to: "/properties", key: "properties", icon: Building2 },
-      { to: "/inspections", key: "inspections", icon: Ruler },
-      { to: "/designs", key: "designs", icon: Palette },
-      { to: "/quotations", key: "quotations", icon: Receipt },
-      { to: "/contracts", key: "contracts", icon: ScrollText },
-      { to: "/projects", key: "projects", icon: FolderKanban },
-      { to: "/work-items", key: "workItems", icon: Hammer },
-      { to: "/daily-reports", key: "dailyReports", icon: FileText },
-      { to: "/workforce", key: "workforce", icon: HardHat },
-      { to: "/change-orders", key: "changeOrders", icon: Boxes },
-      { to: "/handover", key: "handover", icon: Package },
-      { to: "/procurement", key: "procurement", icon: ShoppingCart },
-      { to: "/documents", key: "documents", icon: FileText },
-    );
-  }
-  if (role === "INTERIOR_DESIGN_ENGINEER") {
-    links.push(
-      { to: "/properties", key: "properties", icon: Building2 },
-      { to: "/inspections", key: "inspections", icon: Ruler },
-      { to: "/designs", key: "designs", icon: Palette },
-      { to: "/documents", key: "documents", icon: FileText },
-    );
-  }
-  if (role === "QUALITY_PROCUREMENT_ENGINEER") {
-    links.push(
-      { to: "/inspections", key: "inspections", icon: Ruler },
-      { to: "/procurement", key: "procurement", icon: ShoppingCart },
-      { to: "/quality", key: "quality", icon: ClipboardCheck },
-      { to: "/handover", key: "handover", icon: Package },
-      { to: "/documents", key: "documents", icon: FileText },
-    );
-  }
-  if (role === "EXECUTION_TEAM_WORKER") {
-    links.push(
-      { to: "/projects", key: "assignedProjects", icon: FolderKanban },
-      { to: "/work-items", key: "myWorkItems", icon: Hammer },
-      { to: "/daily-reports", key: "dailyReports", icon: FileText },
-    );
-  }
-  if (role === "FINANCE_ACCOUNTANT") {
-    links.push(
-      { to: "/customers", key: "customers", icon: Users },
-      { to: "/quotations", key: "quotations", icon: Receipt },
-      { to: "/contracts", key: "contracts", icon: ScrollText },
-      { to: "/finance", key: "finance", icon: Wallet },
-      { to: "/procurement", key: "procurement", icon: ShoppingCart },
-      { to: "/change-orders", key: "changeOrders", icon: Boxes },
-      { to: "/documents", key: "documents", icon: FileText },
-    );
-  }
-  return links;
-}
-
-function DashboardPage({
-  user,
-  allowed,
-}: {
-  user: AuthUserDto;
-  allowed: string[];
-}) {
+function DashboardPage({ user }: { user: WebUser }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [data, setData] = useState<Dashboard | null>(null);
@@ -531,6 +589,12 @@ function DashboardPage({
       .then(setData)
       .catch((err) => setError(tError(err, "common.failedToLoad")));
   }, [t]);
+
+  function canOpen(key: string) {
+    const to = COUNT_PAGE[key] ?? COUNT_META[key]?.to;
+    const page = to ? pageForPath(to) : undefined;
+    return Boolean(page && can(user, page.permission));
+  }
 
   return (
     <div className="space-y-5">
@@ -562,14 +626,15 @@ function DashboardPage({
           {Object.entries(data.delays).map(([key, value]) => {
             const meta = COUNT_META[key];
             const Icon = meta?.icon ?? LayoutDashboard;
-            const canOpen = Boolean(meta?.to && allowed.includes(meta.to));
+            const open = canOpen(key);
+            const to = COUNT_PAGE[key] ?? meta?.to;
             return (
               <button
                 key={key}
                 type="button"
-                disabled={!canOpen}
+                disabled={!open}
                 onClick={() => {
-                  if (meta?.to && canOpen) navigate(meta.to);
+                  if (to && open) navigate(to);
                 }}
                 className="rounded-2xl border border-[#e4d9c8] bg-[#fffcf7] p-4 text-start shadow-sm enabled:hover:border-[#c4b49a] disabled:cursor-default"
               >
@@ -594,14 +659,15 @@ function DashboardPage({
           {Object.entries(data.counts).map(([key, value]) => {
             const meta = COUNT_META[key];
             const Icon = meta?.icon ?? LayoutDashboard;
-            const canOpen = Boolean(meta?.to && allowed.includes(meta.to));
+            const open = canOpen(key);
+            const to = COUNT_PAGE[key] ?? meta?.to;
             return (
               <button
                 key={key}
                 type="button"
-                disabled={!canOpen}
+                disabled={!open}
                 onClick={() => {
-                  if (meta?.to && canOpen) navigate(meta.to);
+                  if (to && open) navigate(to);
                 }}
                 className="rounded-2xl border border-[#e4d9c8] bg-[#fffcf7] p-4 text-start shadow-sm enabled:hover:border-[#c4b49a] disabled:cursor-default"
               >

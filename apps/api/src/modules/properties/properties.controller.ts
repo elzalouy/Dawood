@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { AuthUserDto } from '@dawood/contracts';
 import { CurrentUser } from '../../common/current-user.decorator';
-import { Roles } from '../../common/roles.decorator';
+import { RequireAnyPermissions, RequirePermissions } from '../../common/permissions.decorator';
 import { PropertiesService } from './properties.service';
 
 class CreatePropertyDto {
@@ -46,26 +46,32 @@ class UpdatePropertyDto {
 export class PropertiesController {
   constructor(private readonly properties: PropertiesService) {}
 
+  @Get('lookup')
+  @RequireAnyPermissions('properties.lookup', 'properties.read')
+  lookup(@CurrentUser() user: AuthUserDto) {
+    return this.properties.lookup(user);
+  }
+
   @Get()
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  @RequirePermissions('properties.read')
   list(@CurrentUser() user: AuthUserDto) {
     return this.properties.list(user);
   }
 
   @Get(':id')
-  @Roles('MANAGEMENT', 'INTERIOR_DESIGN_ENGINEER', 'QUALITY_PROCUREMENT_ENGINEER', 'FINANCE_ACCOUNTANT', 'CLIENT')
+  @RequirePermissions('properties.read')
   get(@CurrentUser() user: AuthUserDto, @Param('id') id: string) {
     return this.properties.get(user, id);
   }
 
   @Post()
-  @Roles('MANAGEMENT')
+  @RequirePermissions('properties.create')
   create(@CurrentUser() user: AuthUserDto, @Body() body: CreatePropertyDto) {
     return this.properties.create(user, body);
   }
 
   @Patch(':id')
-  @Roles('MANAGEMENT')
+  @RequirePermissions('properties.update')
   update(@CurrentUser() user: AuthUserDto, @Param('id') id: string, @Body() body: UpdatePropertyDto) {
     return this.properties.update(user, id, body);
   }
